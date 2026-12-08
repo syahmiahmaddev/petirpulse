@@ -345,7 +345,7 @@ export interface SimState {
 }
 
 export interface SimClockRequest {
-  action: "play" | "pause" | "speed" | "fast-forward" | "reset";
+  action: "play" | "pause" | "speed" | "fast_forward" | "reset";
   speed?: number;
   days?: number;
 }
