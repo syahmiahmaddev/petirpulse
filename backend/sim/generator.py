@@ -284,6 +284,7 @@ class Generator:
             node_by_kind.setdefault(kind, node)
 
         plant_kw = sum(float(a.rated_kw or 0.0) for _, a in declared)
+        network_nodes = set(cfg.network.nodes)
         assets: dict[str, AssetModel] = {}
         for index, (asset_id, asset) in enumerate(declared):
             rated = float(asset.rated_kw or 0.0)
@@ -293,9 +294,13 @@ class Generator:
                 base_kw = plant_kw * float(SIM_DEFAULTS["power_base_fraction"])
             else:
                 base_kw = rated * float(SIM_DEFAULTS["power_base_fraction"])
+            # One node per asset: node-<asset id> when configured (PU-2 -> node-pu2),
+            # otherwise the first node of that kind (CH-1/SB-1 share node-ch1/node-sb1).
+            own_node = f"node-{asset_id.lower().replace('-', '')}"
+            node_id = own_node if own_node in network_nodes else node_by_kind.get(asset.type)
             assets[asset_id] = AssetModel(
                 asset_id=asset_id,
-                node_id=node_by_kind.get(asset.type) or f"node-{asset_id.lower().replace('-', '')}",
+                node_id=node_id or own_node,
                 kind=asset.type,
                 rated_kw=rated,
                 criticality=float(asset.criticality or 0.5),

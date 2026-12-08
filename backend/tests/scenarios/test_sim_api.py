@@ -10,9 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
-import pathlib
-import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -32,7 +29,7 @@ async def _no_scheduler(_runtime: Any) -> None:
 
 
 @pytest.fixture()
-def app_runtime(sim_config, app_config, ground_truth, monkeypatch) -> Iterator[Any]:
+def app_runtime(sim_config, app_config, ground_truth, tmp_path, monkeypatch) -> Iterator[Any]:
     def factory() -> sim_main.SimRuntime:
         engine = sim_main.SimEngine(
             sim_config,
@@ -42,16 +39,13 @@ def app_runtime(sim_config, app_config, ground_truth, monkeypatch) -> Iterator[A
         )
         return sim_main.SimRuntime(engine=engine, config=sim_config, clock=engine.clock)
 
-    # Nested sandbox-owned path: no tmp_path (pytest's shared /tmp root is sandbox-blocked).
-    gt_dir = pathlib.Path(__file__).resolve().parent / ".local_ground_truth"
-    gt_dir.mkdir(parents=True, exist_ok=True)  # the sandbox shim rejects a bare exist_ok mkdir on race
-    gt_file = gt_dir / f"gt-{os.getpid()}-{uuid.uuid4().hex[:8]}.db"
+    # pytest's own tmp_path: run the suite with --basetemp=<repo>/.local/pytest-tmp
+    # when the default /tmp base is not writable, never write into the repo.
     monkeypatch.setattr(sim_main, "_scheduler", _no_scheduler)
     monkeypatch.setattr(sim_main, "build_runtime", factory)
-    monkeypatch.setenv("PETIRPULSE_GROUND_TRUTH_DB", str(gt_file))
+    monkeypatch.setenv("PETIRPULSE_GROUND_TRUTH_DB", str(tmp_path / "gt.db"))
     monkeypatch.setattr(sim_main, "RUNTIME", None)
     yield factory()
-    gt_file.unlink(missing_ok=True)
 
 
 @pytest.fixture()
@@ -166,6 +160,47 @@ def test_link_endpoint_silences_the_node(client: Any) -> None:
     assert asset in _chamber(runtime.engine.generate_tick(5))
 
 
+def test_pu2_streams_on_its_own_node(client: Any) -> None:
+    """Review fix: each asset maps to node-<asset id> when that node exists."""
+    runtime = client.runtime  # type: ignore[attr-defined]
+    nodes = runtime.engine.generator.node_assets
+    assert nodes["node-pu2"] == ["PU-2"]
+    assert nodes["node-pu1"] == ["PU-1"]
+
+    heartbeat_nodes = {m["payload"]["node_id"]: m for m in runtime.engine.generate_tick(5) if m["kind"] == "NodeHeartbeat"}
+    assert heartbeat_nodes["node-pu2"]["payload"]["state"] == "UP"
+
+    assert client.post("/link", json={"node_id": "node-pu2", "state": "DOWN"}).status_code == 200
+    silenced = runtime.engine.generate_tick(5)
+    chambers = _chamber(silenced)
+    assert "PU-2" not in chambers
+    assert {"PU-1", "CH-1", "SB-1"} <= set(chambers), "only PU-2 may go silent"
+    down = {m["payload"]["node_id"]: m["payload"] for m in silenced if m["kind"] == "NodeHeartbeat"}
+    assert down["node-pu2"]["state"] == "DOWN"
+    assert down["node-pu1"]["state"] == "UP"
+
+    assert client.post("/link", json={"node_id": "node-pu2", "state": "UP"}).status_code == 200
+    assert _chamber(runtime.engine.generate_tick(5))["PU-2"]["node_id"] == "node-pu2"
+
+
+def test_every_stream_message_is_enveloped(client: Any) -> None:
+    """Every frame is {"v": 1, "type": ..., "data": {...}} with a known type."""
+    client.post("/clock", json={"action": "pause"})
+    runtime = client.runtime  # type: ignore[attr-defined]
+    runtime.engine.advance_to(runtime.engine.generator.start_ts + timedelta(hours=3))
+    known = {"RawReading", "RawSurgeEvent", "Strike", "NodeHeartbeat"}
+    received: list[dict[str, Any]] = []
+    with client.websocket_connect("/stream") as websocket:
+        for _ in range(8):
+            received.append(json.loads(websocket.receive_text()))
+    assert received
+    for frame in received:
+        assert set(frame) == {"v", "type", "data"}, frame
+        assert frame["v"] == 1
+        assert frame["type"] in known
+        assert isinstance(frame["data"], dict) and frame["data"]["schema_version"] == "1"
+
+
 def test_repair_endpoint_removes_the_fault(client: Any) -> None:
     """AT-10, FR-SIM-10: after POST /repair the chiller is fault free again."""
     runtime = client.runtime  # type: ignore[attr-defined]
@@ -196,7 +231,7 @@ def test_state_counts_raw_bytes(client: Any) -> None:
 
 
 def test_websocket_streams_valid_v1_json(client: Any) -> None:
-    """TR-ARC-03: /stream emits v1 JSON the edge can validate."""
+    """TR-ARC-03: /stream emits enveloped v1 JSON the edge can validate."""
     client.post("/clock", json={"action": "pause"})
     runtime = client.runtime  # type: ignore[attr-defined]
     runtime.engine.advance_to(runtime.engine.generator.start_ts + timedelta(hours=3))
@@ -205,17 +240,9 @@ def test_websocket_streams_valid_v1_json(client: Any) -> None:
         for _ in range(6):  # one tick = 4 readings + 4 heartbeats
             received.append(json.loads(websocket.receive_text()))
     assert received
-    assert all(message["schema_version"] == "1" for message in received)
-    kinds = {_kind_of(message) for message in received}
+    payloads = [frame["data"] for frame in received]
+    assert all(payload["schema_version"] == "1" for payload in payloads)
+    kinds = {frame["type"] for frame in received}
     assert "RawReading" in kinds
     assert "scenario" not in json.dumps(received)
 
-
-def _kind_of(message: dict[str, Any]) -> str:
-    if "signal_dbm" in message:
-        return "NodeHeartbeat"
-    if "strike_id" in message:
-        return "Strike"
-    if "event_id" in message:
-        return "RawSurgeEvent"
-    return "RawReading"

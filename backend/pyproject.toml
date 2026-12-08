@@ -31,8 +31,6 @@ include = ["app*", "sim*", "edge*"]
 [tool.pytest.ini_options]
 pythonpath = ["..", "."]
 testpaths = ["tests"]
-# The sandbox blocks pytest's /tmp/pytest-of-* base dirs, so keep tmp under .local/tmp.
-addopts = "--basetemp=.local/pytest-tmp"
 
 [tool.ruff]
 line-length = 100

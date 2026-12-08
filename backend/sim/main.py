@@ -161,6 +161,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_ground_truth_db(db_path=Path(override) if override else None)
     runtime = get_runtime()
     app.state.runtime = runtime
+    # Resolve through the module so a test can rebind it to a no-op loop
+    # (TR-QA-02: scenario tests must not depend on wall time).
     task = asyncio.create_task(_scheduler(runtime))
     runtime.scheduler_started = True
     try:
@@ -271,12 +273,23 @@ def reset() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _envelope(message: dict[str, Any]) -> dict[str, Any]:
+    """Wrap a message as ``{"v": 1, "type": <kind>, "data": <v1 payload>}``.
+
+    The envelope is transport metadata only: ``data`` stays the untouched v1
+    schema, so no scenario name, fault kind or ground truth can ride along
+    (TR-ARC-04, TR-SEC-08, EIR-08).
+    """
+    return {"v": 1, "type": message["kind"], "data": message["payload"]}
+
+
 @app.websocket("/stream")
 async def stream(websocket: WebSocket) -> None:
     """Send RawReading, RawSurgeEvent, Strike and NodeHeartbeat as JSON (TR-ARC-03).
 
-    Messages carry only v1 schema fields: no scenario name, no fault kind, no
-    ground truth (TR-ARC-04, TR-SEC-08, EIR-08).
+    Each frame is ``{"v": 1, "type": ..., "data": {...}}``; ``data`` carries only
+    v1 schema fields: no scenario name, no fault kind, no ground truth
+    (TR-ARC-04, TR-SEC-08, EIR-08).
     """
     await websocket.accept()
     runtime = get_runtime()
@@ -289,7 +302,7 @@ async def stream(websocket: WebSocket) -> None:
                 await asyncio.sleep(SCHEDULER_RESOLUTION_S)
                 continue
             for message in pending:
-                await websocket.send_text(json.dumps(message["payload"], default=str))
+                await websocket.send_text(json.dumps(_envelope(message), default=str))
             sent_tick = engine.buffered_tick
     except WebSocketDisconnect:
         return

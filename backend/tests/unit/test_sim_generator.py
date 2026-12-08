@@ -26,6 +26,19 @@ def test_readings_cover_every_asset_every_hour(engine) -> None:
     assert gaps == {timedelta(minutes=engine.config.interval_minutes)}
 
 
+def test_each_asset_streams_on_its_own_node(engine) -> None:
+    """FR-NET-04: own node when configured (PU-2 -> node-pu2), kind fallback otherwise."""
+    nodes = engine.generator.node_assets
+    assert nodes["node-pu2"] == ["PU-2"]
+    assert nodes["node-pu1"] == ["PU-1"]
+    readings = {
+        m["payload"]["asset_id"]: m["payload"]["node_id"]
+        for m in engine.generate_tick(10)
+        if m["kind"] == "RawReading"
+    }
+    assert readings == {"CH-1": "node-ch1", "PU-1": "node-pu1", "PU-2": "node-pu2", "SB-1": "node-sb1"}
+
+
 def test_context_has_daily_cycle_and_inputs(engine, generator) -> None:
     """FR-SIM-02: outdoor temperature peaks in the afternoon, occupancy on weekday days."""
     gen = engine.generator

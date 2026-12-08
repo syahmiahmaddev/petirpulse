@@ -32,7 +32,3 @@ npm-debug.log*
 .DS_Store
 .vscode/
 .idea/
-
-# Local test scratch (pytest basetemp, demo ground-truth DB)
-.local/
-.local_ground_truth/

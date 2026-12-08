@@ -144,5 +144,11 @@ def test_streamer_source_never_writes_ground_truth() -> None:
 
 
 def test_scenario_dir_contains_only_files() -> None:
+    """Only scenario definitions live here besides the package machinery."""
+    allowed = {".yaml", ".yml", ".json", ".py"}
     for path in SCENARIO_DIR.iterdir():
-        assert path.is_file()
+        if path.name == "__pycache__":
+            continue
+        if path.is_file() and path.suffix in allowed:
+            continue
+        raise AssertionError(f"unexpected entry in scenarios/: {path.name}")
