@@ -1,0 +1,8 @@
+# AT-03: CH-1 power sensor sticks; sensor ticket, no machine issue, data excluded.
+title: Chiller power sensor flat line
+covers: [FR-SD-01, FR-SD-06, FR-SD-07, AT-03]
+start_offset_hours: 18
+faults:
+  - {kind: sensor_flatline, asset: CH-1, signal: power_kw, start_offset_hours: 0.0, duration_hours: 72.0}
+ground_truth:
+  - {asset: CH-1, true_cause: SENSOR_FAULT, notes: "power channel stuck"}

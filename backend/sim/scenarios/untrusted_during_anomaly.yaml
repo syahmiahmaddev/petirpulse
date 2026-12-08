@@ -1,0 +1,9 @@
+# AT-09: an anomaly while a sensor is untrusted -> HUMAN_REVIEW.
+title: Untrusted sensor during an anomaly
+covers: [FR-TR-09, FR-SD-09, AT-09]
+start_offset_hours: 12
+faults:
+  - {kind: pump_bearing_wear, asset: PU-1, signal: vibration_mm_s, start_offset_hours: 0.0, duration_hours: 96.0, params: {peak_vibration: 9.0}}
+  - {kind: sensor_missing, asset: PU-1, signal: power_kw, start_offset_hours: 0.0, duration_hours: 96.0}
+ground_truth:
+  - {asset: PU-1, true_cause: NORMAL_WEAR_FOULING, notes: "real bearing wear plus a gap in the power channel"}

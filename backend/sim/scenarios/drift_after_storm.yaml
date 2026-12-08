@@ -1,0 +1,13 @@
+# AT-06: damaging storm, then fast-forward 14 days -> drift, trial, LIGHTNING_DAMAGE.
+title: Post-storm drive degradation after a delay
+covers: [FR-CS-05, FR-TR-01, FR-TR-09, AT-06]
+start_offset_hours: 16
+surges:
+  - {asset: CH-1, start_offset_hours: 0.5, peak_v: 3600.0, rise_us: 4.0, duration_us: 85.0, energy_j: 460.0}
+  - {asset: PU-1, start_offset_hours: 0.7, peak_v: 2900.0, rise_us: 6.0, duration_us: 70.0, energy_j: 330.0}
+faults:
+  - {kind: chiller_fouling, asset: CH-1, signal: power_kw, start_offset_hours: 6.0, duration_hours: 336.0, params: {peak_excess_pct: 28.0}}
+  - {kind: drive_degradation, asset: PU-1, signal: vibration_mm_s, start_offset_hours: 6.0, duration_hours: 336.0, params: {delay_hours: 6.0, peak_vibration: 6.5}}
+ground_truth:
+  - {asset: CH-1, true_cause: LIGHTNING_DAMAGE, notes: "drive degradation after the storm, shows as excess power"}
+  - {asset: PU-1, true_cause: LIGHTNING_DAMAGE, notes: "vibration rise after the storm"}

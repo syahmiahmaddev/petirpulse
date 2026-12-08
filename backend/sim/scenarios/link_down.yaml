@@ -1,0 +1,9 @@
+# AT-04: PU-2 node loses its link; every channel silent -> LINK_DOWN, no machine issue.
+title: Link-down interval on the PU-2 node
+covers: [FR-NET-06, FR-SD-08, AT-04]
+start_offset_hours: 18
+link: {node-pu2: DOWN}
+faults:
+  - {kind: link_down, asset: PU-2, start_offset_hours: 0.0, duration_hours: 6.0}
+ground_truth:
+  - {asset: PU-2, true_cause: LINK_DOWN, notes: "gateway link down, plant healthy"}

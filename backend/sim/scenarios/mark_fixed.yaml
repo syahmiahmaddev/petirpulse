@@ -1,0 +1,9 @@
+# AT-10: a work order is marked fixed -> POST /repair -> residual returns to baseline.
+title: Mark as fixed
+covers: [FR-WO-03, FR-WO-04, FR-SUS-08, FR-SIM-10, AT-10]
+start_offset_hours: 12
+faults:
+  - {kind: chiller_fouling, asset: CH-1, signal: power_kw, start_offset_hours: 0.0, duration_hours: 336.0, params: {peak_excess_pct: 26.0}}
+  - {kind: chiller_fouling, asset: CH-1, signal: temp_c, start_offset_hours: 0.0, duration_hours: 336.0, params: {warm_c: 5.0}}
+ground_truth:
+  - {asset: CH-1, true_cause: NORMAL_WEAR_FOULING, notes: "cleaned and repaired, fault removed after the repair call"}
