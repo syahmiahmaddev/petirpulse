@@ -21,13 +21,19 @@ ConfigDep = Annotated[AppConfig, Depends(load_config)]
 
 
 @router.get("")
-def list_issues(session: SessionDep) -> dict[str, Any]:
-    """FR-RK-05: open issues, best score first, then by failure risk."""
+def list_issues(session: SessionDep, cfg: ConfigDep) -> dict[str, Any]:
+    """FR-RK-05: open issues, best score first, then by failure risk.
+
+    The ranking weights travel with the list so the dashboard can explain a
+    position without hard-coding them in the frontend (TR-ARC-06, AI_CODING_RULES
+    rule 6). They are read from config on every call, never cached.
+    """
     ranked = issue_service.ranked_issues(session)
     return {
         "issues": [issue_service.summary(issue) for issue in ranked],
         "count": len(ranked),
         "override_rate": issue_service.override_rate(session),
+        "weights": dict(cfg.ranking.weights),
     }
 
 
