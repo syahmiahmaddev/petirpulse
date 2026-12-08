@@ -1,0 +1,210 @@
+/**
+ * Typed REST client (EIR-04, TR-INT-06).
+ *
+ * One function per endpoint of TDD §7.1. Every call throws `ApiError`, which
+ * carries the backend's `{error: {code, message}}` object when the response has
+ * one — errors are never swallowed into an empty value, so a page can tell
+ * "nothing to show" from "the call failed" (feature-honesty rule).
+ */
+
+import type {
+  ApiErrorBody,
+  Asset,
+  AssetDetail,
+  Issue,
+  LedgerSummary,
+  NetworkResponse,
+  SimClockRequest,
+  SimLinkRequest,
+  SimRepairRequest,
+  SimRepairResponse,
+  SimScenarioRequest,
+  SimScenarioResponse,
+  SimState,
+  StormForecast,
+  StormRecommendationsResponse,
+  StormTriageResponse,
+  Trial,
+  WorkOrder,
+} from "./types";
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** An HTTP failure carrying the backend error object when it supplied one. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PATCH";
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = "GET", body, signal } = options;
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    signal,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  const text = await response.text();
+  const parsed: unknown = text ? safeJson(text) : null;
+
+  if (!response.ok) {
+    const errorBody = parsed as Partial<ApiErrorBody> | null;
+    const code = errorBody?.error?.code ?? `http_${response.status}`;
+    const message = errorBody?.error?.message ?? (text || response.statusText);
+    throw new ApiError(response.status, code, message);
+  }
+
+  return parsed as T;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // A non-JSON body on a 2xx is a contract violation; surface it as an error
+    // rather than pretending the payload was null.
+    throw new ApiError(200, "invalid_json", "response body was not valid JSON");
+  }
+}
+
+// -- assets ---------------------------------------------------------------
+
+export function getAssets(signal?: AbortSignal): Promise<Asset[]> {
+  return request<Asset[]>("/api/assets", { signal });
+}
+
+export function getAsset(assetId: string, signal?: AbortSignal): Promise<AssetDetail> {
+  return request<AssetDetail>(`/api/assets/${encodeURIComponent(assetId)}`, { signal });
+}
+
+/** TDD 7.1: actual vs expected, surges and dose history. TODO: confirm response shape with backend owner. */
+export function getAssetTimeline(
+  assetId: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  return request<Record<string, unknown>>(
+    `/api/assets/${encodeURIComponent(assetId)}/timeline`,
+    { signal },
+  );
+}
+
+// -- issues and trials ----------------------------------------------------
+
+export function getIssues(signal?: AbortSignal): Promise<Issue[]> {
+  return request<Issue[]>("/api/issues", { signal });
+}
+
+export function getIssue(issueId: number, signal?: AbortSignal): Promise<Issue> {
+  return request<Issue>(`/api/issues/${issueId}`, { signal });
+}
+
+/** TDD 7.1 / FR-WO-05: approve, reject or override a verdict with a reason. */
+export function postIssueOverride(
+  issueId: number,
+  body: { action: "APPROVE" | "REJECT" | "OVERRIDE"; reason: string; new_cause?: string },
+): Promise<Issue> {
+  return request<Issue>(`/api/issues/${issueId}/override`, { method: "POST", body });
+}
+
+/** TDD 7.1: trial arguments and verdict. */
+export function getTrial(trialId: number, signal?: AbortSignal): Promise<Trial> {
+  return request<Trial>(`/api/trials/${trialId}`, { signal });
+}
+
+/** TDD 7.1 / FR-TR-14: re-run a trial for an issue. */
+export function postTrial(issueId: number): Promise<Trial> {
+  return request<Trial>(`/api/issues/${issueId}/trial`, { method: "POST" });
+}
+
+// -- work orders ----------------------------------------------------------
+
+/** Not in TDD 7.1. TODO: confirm with backend owner. */
+export function getWorkOrders(signal?: AbortSignal): Promise<WorkOrder[]> {
+  return request<WorkOrder[]>("/api/work-orders", { signal });
+}
+
+export function patchWorkOrder(workOrderId: number, patch: Partial<WorkOrder>): Promise<WorkOrder> {
+  return request<WorkOrder>(`/api/work-orders/${workOrderId}`, { method: "PATCH", body: patch });
+}
+
+/** TDD 7.1: create a work order for an issue. */
+export function createWorkOrder(issueId: number): Promise<WorkOrder> {
+  return request<WorkOrder>("/api/work-orders", { method: "POST", body: { issue_id: issueId } });
+}
+
+/** TDD 7.1 / FR-WO-07: technician finding (feeds the learning loop). */
+export function postWorkOrderFeedback(
+  workOrderId: number,
+  body: { confirmed_cause: string; notes: string; false_alarm: boolean },
+): Promise<unknown> {
+  return request<unknown>(`/api/work-orders/${workOrderId}/feedback`, { method: "POST", body });
+}
+
+// -- storm (FR-SG-09, FR-STM-01..02) --------------------------------------
+
+export function getStormTriage(signal?: AbortSignal): Promise<StormTriageResponse> {
+  return request<StormTriageResponse>("/api/storm/triage", { signal });
+}
+
+export function getStormRecommendations(
+  signal?: AbortSignal,
+): Promise<StormRecommendationsResponse> {
+  return request<StormRecommendationsResponse>("/api/storm/recommendations", { signal });
+}
+
+// -- ledger ---------------------------------------------------------------
+
+export function getLedger(signal?: AbortSignal): Promise<LedgerSummary> {
+  return request<LedgerSummary>("/api/ledger", { signal });
+}
+
+// -- network --------------------------------------------------------------
+
+/** TDD 7.1: per-node link health and data counters. */
+export function getLinkStatus(signal?: AbortSignal): Promise<NetworkResponse> {
+  return request<NetworkResponse>("/api/link-status", { signal });
+}
+
+// -- simulator control (demo mode only, TR-SEC-04..05) --------------------
+
+export function getSimState(signal?: AbortSignal): Promise<SimState> {
+  return request<SimState>("/api/sim/state", { signal });
+}
+
+export function getSimForecast(signal?: AbortSignal): Promise<StormForecast> {
+  return request<StormForecast>("/api/sim/forecast", { signal });
+}
+
+export function postSimScenario(body: SimScenarioRequest): Promise<SimScenarioResponse> {
+  return request<SimScenarioResponse>("/api/sim/scenario", { method: "POST", body });
+}
+
+export function postSimClock(body: SimClockRequest): Promise<SimState["clock"]> {
+  return request<SimState["clock"]>("/api/sim/clock", { method: "POST", body });
+}
+
+export function postSimLink(body: SimLinkRequest): Promise<SimLinkRequest> {
+  return request<SimLinkRequest>("/api/sim/link", { method: "POST", body });
+}
+
+export function postSimRepair(body: SimRepairRequest): Promise<SimRepairResponse> {
+  return request<SimRepairResponse>("/api/sim/repair", { method: "POST", body });
+}
+
+export function postSimReset(): Promise<SimState> {
+  return request<SimState>("/api/sim/reset", { method: "POST" });
+}
