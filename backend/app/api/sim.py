@@ -20,7 +20,7 @@ import os
 import time
 from collections import deque
 from collections.abc import Iterator
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -64,7 +64,10 @@ def _client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def enforce_demo_mode(cfg: AppConfig = Depends(load_config)) -> AppConfig:
+ConfigDep = Annotated[AppConfig, Depends(load_config)]
+
+
+def enforce_demo_mode(cfg: ConfigDep) -> AppConfig:
     """TR-SEC-05: 403 for every simulator-control route unless demo mode is on."""
     if not cfg.demo_mode:
         raise HTTPException(
@@ -135,44 +138,47 @@ def sim_client() -> Iterator[httpx.Client]:
         client.close()
 
 
+ClientDep = Annotated[httpx.Client, Depends(sim_client)]
+
+
 @router.get("/state")
-def get_state(client: httpx.Client = Depends(sim_client)) -> Response:
+def get_state(client: ClientDep) -> Response:
     """Proxy ``GET /state`` of the simulator."""
     return _proxied(SIM_PATHS["state"], "GET", None, client)
 
 
 @router.get("/forecast")
-def get_forecast(client: httpx.Client = Depends(sim_client)) -> Response:
+def get_forecast(client: ClientDep) -> Response:
     """Proxy ``GET /forecast`` of the simulator (FR-STM-01)."""
     return _proxied(SIM_PATHS["forecast"], "GET", None, client)
 
 
 @router.post("/scenario")
-def post_scenario(body: dict[str, Any], client: httpx.Client = Depends(sim_client)) -> Response:
+def post_scenario(body: dict[str, Any], client: ClientDep) -> Response:
     """Proxy ``POST /scenario`` and pass 404/400 through untouched."""
     return _proxied(SIM_PATHS["scenario"], "POST", body, client)
 
 
 @router.post("/clock")
-def post_clock(body: dict[str, Any], client: httpx.Client = Depends(sim_client)) -> Response:
+def post_clock(body: dict[str, Any], client: ClientDep) -> Response:
     """Proxy ``POST /clock`` (play, pause, speed, fast-forward, reset)."""
     return _proxied(SIM_PATHS["clock"], "POST", body, client)
 
 
 @router.post("/link")
-def post_link(body: dict[str, Any], client: httpx.Client = Depends(sim_client)) -> Response:
+def post_link(body: dict[str, Any], client: ClientDep) -> Response:
     """Proxy ``POST /link``."""
     return _proxied(SIM_PATHS["link"], "POST", body, client)
 
 
 @router.post("/repair")
-def post_repair(body: dict[str, Any], client: httpx.Client = Depends(sim_client)) -> Response:
+def post_repair(body: dict[str, Any], client: ClientDep) -> Response:
     """Proxy ``POST /repair``."""
     return _proxied(SIM_PATHS["repair"], "POST", body, client)
 
 
 @router.post("/reset")
-def post_reset(client: httpx.Client = Depends(sim_client)) -> Response:
+def post_reset(client: ClientDep) -> Response:
     """Proxy ``POST /reset``."""
     return _proxied(SIM_PATHS["reset"], "POST", None, client)
 

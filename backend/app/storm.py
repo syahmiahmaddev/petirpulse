@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from backend.app.config import AppConfig
@@ -21,15 +21,24 @@ GENERATOR_ACTION = "Prepare generators"
 
 @dataclass(frozen=True)
 class StormWindow:
-    """Inclusive time window of one storm, first strike to last."""
+    """Inclusive time window of one storm, first strike to last, in aware UTC."""
 
     start: datetime
     end: datetime
 
 
-def _naive(ts: datetime) -> datetime:
-    """Drop tzinfo for safe comparison; SQLite returns naive datetimes."""
-    return ts.replace(tzinfo=None) if ts.tzinfo is not None else ts
+def as_utc(ts: datetime) -> datetime:
+    """Return ``ts`` as a timezone-aware UTC datetime (TR-DAT-06).
+
+    SQLite hands back naive datetimes even for ``DateTime(timezone=True)``
+    columns, while everything this module builds is aware. Comparing the two
+    raises ``TypeError``, and silently stripping tzinfo would compare instants
+    from different zones. Naive input is therefore *assumed* UTC — the storage
+    convention — and converted, never dropped.
+    """
+    if ts.tzinfo is None:
+        return ts.replace(tzinfo=UTC)
+    return ts.astimezone(UTC)
 
 
 def last_storm_window(
@@ -41,7 +50,7 @@ def last_storm_window(
     ``quiet_minutes``. The window starts at the first strike of that run and ends
     at the last strike; ``None`` when there are no strikes at all.
     """
-    ordered = sorted(_naive(ts) for ts in strike_times)
+    ordered = sorted(as_utc(ts) for ts in strike_times)
     if not ordered:
         return None
 
@@ -67,15 +76,17 @@ def storm_triage(
     (dose 0.0) are harmless. Returns the highest total first.
 
     Rows may be ORM objects or plain SQLAlchemy ``Row`` tuples from a column
-    select; both expose the attributes by name.
+    select; both expose the attributes by name. Both sides of the comparison go
+    through :func:`as_utc`, so a naive timestamp from SQLite is still placed
+    correctly against the aware window.
     """
     if window is None:
         return []
 
-    start, end = _naive(window.start), _naive(window.end)
+    start, end = as_utc(window.start), as_utc(window.end)
     totals: dict[str, float] = {}
     for row in surge_rows:
-        ts = _naive(row.ts)
+        ts = as_utc(row.ts)
         if not (start <= ts <= end):
             continue
         increment = float(getattr(row, "dose_increment", 0.0) or 0.0)
@@ -126,6 +137,7 @@ __all__ = [
     "GENERATOR_ACTION",
     "UPS_ACTION",
     "StormWindow",
+    "as_utc",
     "last_storm_window",
     "storm_recommendations",
     "storm_triage",
