@@ -5,15 +5,20 @@
  * carries the backend's `{error: {code, message}}` object when the response has
  * one — errors are never swallowed into an empty value, so a page can tell
  * "nothing to show" from "the call failed" (feature-honesty rule).
+ *
+ * Every response shape here was verified against a running core API; see
+ * `lib/types.ts` and docs/DECISIONS.md.
  */
 
 import type {
   ApiErrorBody,
-  Asset,
   AssetDetail,
-  Issue,
-  LedgerSummary,
+  AssetsResponse,
+  IssueDetail,
+  IssuesResponse,
+  LedgerResponse,
   NetworkResponse,
+  SimClock,
   SimClockRequest,
   SimLinkRequest,
   SimRepairRequest,
@@ -25,8 +30,10 @@ import type {
   StormRecommendationsResponse,
   StormTriageResponse,
   SurgeHistoryResponse,
+  TimelineResponse,
   Trial,
   WorkOrder,
+  WorkOrderState,
 } from "./types";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -84,41 +91,58 @@ function safeJson(text: string): unknown {
 
 // -- assets ---------------------------------------------------------------
 
-export function getAssets(signal?: AbortSignal): Promise<Asset[]> {
-  return request<Asset[]>("/api/assets", { signal });
+/** TDD 7.1: every configured asset with its status. */
+export function getAssets(signal?: AbortSignal): Promise<AssetsResponse> {
+  return request<AssetsResponse>("/api/assets", { signal });
 }
 
+/** FR-UI-02: one asset with its sensor health and SPD thresholds (D-003). */
 export function getAsset(assetId: string, signal?: AbortSignal): Promise<AssetDetail> {
   return request<AssetDetail>(`/api/assets/${encodeURIComponent(assetId)}`, { signal });
 }
 
-/** TDD 7.1: actual vs expected, surges and dose history. TODO: confirm response shape with backend owner. */
+/** TDD 7.1: actual vs expected, surges and dose history. */
 export function getAssetTimeline(
   assetId: string,
+  limit?: number,
   signal?: AbortSignal,
-): Promise<Record<string, unknown>> {
-  return request<Record<string, unknown>>(
-    `/api/assets/${encodeURIComponent(assetId)}/timeline`,
+): Promise<TimelineResponse> {
+  const query = new URLSearchParams();
+  if (limit !== undefined) query.set("limit", String(limit));
+  const suffix = query.toString() === "" ? "" : `?${query.toString()}`;
+  return request<TimelineResponse>(
+    `/api/assets/${encodeURIComponent(assetId)}/timeline${suffix}`,
     { signal },
   );
 }
 
 // -- issues and trials ----------------------------------------------------
 
-export function getIssues(signal?: AbortSignal): Promise<Issue[]> {
-  return request<Issue[]>("/api/issues", { signal });
+/** FR-RK-05: the ranked list, best score first. */
+export function getIssues(signal?: AbortSignal): Promise<IssuesResponse> {
+  return request<IssuesResponse>("/api/issues", { signal });
 }
 
-export function getIssue(issueId: number, signal?: AbortSignal): Promise<Issue> {
-  return request<Issue>(`/api/issues/${issueId}`, { signal });
+/** FR-RK-06: one issue with its evidence, including the residual sigma. */
+export function getIssue(issueId: number, signal?: AbortSignal): Promise<IssueDetail> {
+  return request<IssueDetail>(`/api/issues/${issueId}`, { signal });
 }
 
-/** TDD 7.1 / FR-WO-05: approve, reject or override a verdict with a reason. */
+/**
+ * FR-WO-05: approve, reject or override a verdict with a reason.
+ *
+ * The backend's `OverrideRequest` takes lowercase actions, so the uppercase
+ * vocabulary of the rules is mapped here rather than in the caller.
+ */
 export function postIssueOverride(
   issueId: number,
   body: { action: "APPROVE" | "REJECT" | "OVERRIDE"; reason: string; new_cause?: string },
-): Promise<Issue> {
-  return request<Issue>(`/api/issues/${issueId}/override`, { method: "POST", body });
+): Promise<unknown> {
+  const action = body.action.toLowerCase() as "approve" | "reject" | "override";
+  return request<unknown>(`/api/issues/${issueId}/override`, {
+    method: "POST",
+    body: { action, reason: body.reason, new_cause: body.new_cause },
+  });
 }
 
 /** TDD 7.1: trial arguments and verdict. */
@@ -126,25 +150,44 @@ export function getTrial(trialId: number, signal?: AbortSignal): Promise<Trial> 
   return request<Trial>(`/api/trials/${trialId}`, { signal });
 }
 
-/** TDD 7.1 / FR-TR-14: re-run a trial for an issue. */
-export function postTrial(issueId: number): Promise<Trial> {
-  return request<Trial>(`/api/issues/${issueId}/trial`, { method: "POST" });
+/**
+ * TDD 7.1 / FR-TR-14: re-run a trial for an issue.
+ *
+ * Answers 409 while `TRIAL_ENABLED` is false and 501 until Phase 6 wires the
+ * orchestrator; both surface as `ApiError` rather than a fake success.
+ */
+export function postTrial(issueId: number): Promise<unknown> {
+  return request<unknown>(`/api/issues/${issueId}/trial`, { method: "POST" });
 }
 
 // -- work orders ----------------------------------------------------------
 
-/** Not in TDD 7.1. TODO: confirm with backend owner. */
-export function getWorkOrders(signal?: AbortSignal): Promise<WorkOrder[]> {
-  return request<WorkOrder[]>("/api/work-orders", { signal });
-}
-
-export function patchWorkOrder(workOrderId: number, patch: Partial<WorkOrder>): Promise<WorkOrder> {
-  return request<WorkOrder>(`/api/work-orders/${workOrderId}`, { method: "PATCH", body: patch });
-}
-
 /** TDD 7.1: create a work order for an issue. */
-export function createWorkOrder(issueId: number): Promise<WorkOrder> {
-  return request<WorkOrder>("/api/work-orders", { method: "POST", body: { issue_id: issueId } });
+export function createWorkOrder(
+  issueId: number,
+  summary?: { en?: string; ms?: string },
+): Promise<WorkOrder> {
+  return request<WorkOrder>("/api/work-orders", {
+    method: "POST",
+    body: { issue_id: issueId, summary_en: summary?.en, summary_ms: summary?.ms },
+  });
+}
+
+/** TDD 7.1: read one work order. There is no list endpoint. */
+export function getWorkOrder(workOrderId: number, signal?: AbortSignal): Promise<WorkOrder> {
+  return request<WorkOrder>(`/api/work-orders/${workOrderId}`, { signal });
+}
+
+/** TDD 7.1: change state, including FIXED. */
+export function patchWorkOrder(
+  workOrderId: number,
+  state: WorkOrderState,
+  note?: string,
+): Promise<WorkOrder> {
+  return request<WorkOrder>(`/api/work-orders/${workOrderId}`, {
+    method: "PATCH",
+    body: { state, note },
+  });
 }
 
 /** TDD 7.1 / FR-WO-07: technician finding (feeds the learning loop). */
@@ -187,8 +230,9 @@ export function getSurgeHistory(
 
 // -- ledger ---------------------------------------------------------------
 
-export function getLedger(signal?: AbortSignal): Promise<LedgerSummary> {
-  return request<LedgerSummary>("/api/ledger", { signal });
+/** FR-SUS-01..03: a labelled stub until Phase 7 — never zeros. */
+export function getLedger(signal?: AbortSignal): Promise<LedgerResponse> {
+  return request<LedgerResponse>("/api/ledger", { signal });
 }
 
 // -- network --------------------------------------------------------------
@@ -212,8 +256,8 @@ export function postSimScenario(body: SimScenarioRequest): Promise<SimScenarioRe
   return request<SimScenarioResponse>("/api/sim/scenario", { method: "POST", body });
 }
 
-export function postSimClock(body: SimClockRequest): Promise<SimState["clock"]> {
-  return request<SimState["clock"]>("/api/sim/clock", { method: "POST", body });
+export function postSimClock(body: SimClockRequest): Promise<SimClock> {
+  return request<SimClock>("/api/sim/clock", { method: "POST", body });
 }
 
 export function postSimLink(body: SimLinkRequest): Promise<SimLinkRequest> {

@@ -1,22 +1,15 @@
 /**
  * Wire types for PetirPulse (EIR-04, TR-INT-03).
  *
- * Hand-written mirrors of `shared/schemas/messages_v1.py` plus the REST shapes
- * the routers return. They are deliberately structural, not generated: the
- * shared module is Pydantic, and a generator would drag a Python build step
- * into the frontend for eight small types.
+ * Hand-written mirrors of `shared/schemas/messages_v1.py` plus the REST shapes the
+ * routers actually return. They are deliberately structural, not generated: the
+ * shared module is Pydantic, and a generator would drag a Python build step into
+ * the frontend for a dozen small types.
  *
- * Anything marked TODO is not served by the backend yet — the type exists so
- * the UI can be written against the agreed shape, but it must not be trusted
- * until the endpoint lands.
+ * Every shape here was checked against a running core API and against captured
+ * WebSocket frames. Where the backend and an earlier draft disagreed, the backend
+ * wins — see docs/DECISIONS.md D-006 for the snake_case event types.
  */
-
-/** Envelope wrapping every websocket frame from the simulator and core API. */
-export interface Envelope<T> {
-  v: 1;
-  type: string;
-  data: T;
-}
 
 // -- shared unions (mirror the Literal aliases in messages_v1.py) -----------
 
@@ -26,56 +19,41 @@ export type AnomalyKind = "DRIFT" | "VIBRATION" | "SURGE" | "SENSOR" | "LINK";
 export type LinkState = "UP" | "DEGRADED" | "DOWN";
 export type TrafficLane = "MACHINE" | "TENANT";
 
-// -- simulator -> edge -> core messages (v1) --------------------------------
+/** Fixed work-order vocabulary (AI_CODING_RULES §1). */
+export type WorkOrderState = "OPEN" | "IN_PROGRESS" | "FIXED" | "CLOSED" | "REJECTED";
 
-export interface RawReading {
-  schema_version: "1";
-  asset_id: string;
-  node_id: string;
-  ts: string;
-  source_ts: string;
-  power_kw?: number | null;
-  current_a?: number | null;
-  voltage_v?: number | null;
-  vibration_mm_s?: number | null;
-  temp_c?: number | null;
-  outdoor_temp_c?: number | null;
-  occupancy?: number | null;
-  startup_flag: boolean;
+/** Fixed verdict causes (AI_CODING_RULES §1). */
+export type VerdictCause =
+  | "LIGHTNING_DAMAGE"
+  | "NORMAL_WEAR_FOULING"
+  | "NORMAL_LOAD"
+  | "SENSOR_FAULT"
+  | "LINK_DOWN";
+
+/** Fixed dispositions (AI_CODING_RULES §1). */
+export type Disposition = "WORK_ORDER" | "MONITOR" | "HUMAN_REVIEW";
+
+/**
+ * Issue statuses the backend actually uses.
+ *
+ * `AWAITING_TRIAL` is the only open status until Phase 6; `RESOLVED` and
+ * `REJECTED` are the closed ones (`repositories/ops.py`).
+ */
+export type IssueStatus = "AWAITING_TRIAL" | "RESOLVED" | "REJECTED";
+
+/** SPD status computed by the backend from the configured thresholds. */
+export type SpdStatus = "OK" | "WARNING" | "CRITICAL" | "UNKNOWN";
+
+// -- WebSocket envelope -----------------------------------------------------
+
+/** Envelope wrapping every WebSocket frame from the core API. */
+export interface Envelope<T> {
+  v: 1;
+  type: string;
+  data: T;
 }
 
-export interface RawSurgeEvent {
-  schema_version: "1";
-  event_id: string;
-  asset_id: string;
-  ts: string;
-  peak_v: number;
-  rise_us: number;
-  duration_us: number;
-  energy_j: number;
-  start_cmd: boolean;
-}
-
-export interface Strike {
-  schema_version: "1";
-  strike_id: string;
-  ts: string;
-  lat: number;
-  lon: number;
-  strength_ka: number;
-  distance_km: number;
-}
-
-export interface NodeHeartbeat {
-  schema_version: "1";
-  node_id: string;
-  ts: string;
-  signal_dbm: number;
-  latency_ms: number;
-  loss_pct: number;
-  state: LinkState;
-  simulated: boolean;
-}
+// -- edge -> core payloads (v1) ---------------------------------------------
 
 export interface ReadingSummary {
   schema_version: "1";
@@ -83,12 +61,20 @@ export interface ReadingSummary {
   ts: string;
   source_ts: string;
   power: number;
-  expected?: number | null;
-  residual?: number | null;
+  expected: number | null;
+  residual: number | null;
   startup_flag: boolean;
+  /** Per-channel trust; the reading's overall trust is the worst of these. */
   trust: Record<string, TrustStatus>;
 }
 
+/**
+ * A classified surge as it arrives on `/ws/stream`.
+ *
+ * `surge_class` is serialised as `class` on the wire (`by_alias=True` in
+ * `services/ingest.py`) because `class` is a reserved word in TypeScript; the
+ * reader in `useLiveEvents.ts` renames it.
+ */
 export interface SurgeEventRecord {
   schema_version: "1";
   event_id: string;
@@ -99,7 +85,6 @@ export interface SurgeEventRecord {
   duration_us: number;
   energy_j: number;
   start_cmd: boolean;
-  /** Serialised as "class" on the wire; renamed here because `class` is reserved. */
   surge_class: SurgeClass;
   dose_increment: number;
 }
@@ -108,20 +93,7 @@ export interface DoseUpdate {
   schema_version: "1";
   asset_id: string;
   dose: number;
-  spd_consumed_pct?: number | null;
-}
-
-export interface AnomalyCandidate {
-  schema_version: "1";
-  asset_id: string;
-  kind: AnomalyKind;
-  window_start: string;
-  window_end: string;
-  excess_kw: number;
-  residual_stats: Record<string, unknown>;
-  trend: number;
-  time_left_low?: number | null;
-  time_left_high?: number | null;
+  spd_consumed_pct: number | null;
 }
 
 export interface SensorStatus {
@@ -150,33 +122,26 @@ export interface ByteCounter {
   lane: TrafficLane;
 }
 
-/** Every message kind that can appear in an `Envelope.type`. */
-export type MessageKind =
-  | "RawReading"
-  | "RawSurgeEvent"
-  | "Strike"
-  | "NodeHeartbeat"
-  | "ReadingSummary"
-  | "SurgeEventRecord"
-  | "DoseUpdate"
-  | "AnomalyCandidate"
-  | "SensorStatus"
-  | "LinkStatus"
-  | "ByteCounter";
-
+/**
+ * Every frame type the core API publishes, keyed by its wire `type`.
+ *
+ * These are snake_case because that is what `services/ingest.py` and
+ * `services/work_orders.py` publish (D-006).
+ */
 export interface MessagePayloads {
-  RawReading: RawReading;
-  RawSurgeEvent: RawSurgeEvent;
-  Strike: Strike;
-  NodeHeartbeat: NodeHeartbeat;
-  ReadingSummary: ReadingSummary;
-  SurgeEventRecord: SurgeEventRecord;
-  DoseUpdate: DoseUpdate;
-  AnomalyCandidate: AnomalyCandidate;
-  SensorStatus: SensorStatus;
-  LinkStatus: LinkStatus;
-  ByteCounter: ByteCounter;
+  reading_summary: ReadingSummary;
+  surge_event: SurgeEventRecord;
+  dose_update: DoseUpdate;
+  sensor_status: SensorStatus;
+  issue_created: IssueSummary;
+  issue_updated: IssueSummary;
+  work_order_created: WorkOrder;
+  work_order_updated: WorkOrder;
+  link_status: LinkStatus;
+  byte_counter: ByteCounter;
 }
+
+export type MessageKind = keyof MessagePayloads;
 
 /** Envelope narrowed by its `type` — handy for exhaustive switches. */
 export type TypedEnvelope<K extends MessageKind = MessageKind> = {
@@ -185,82 +150,216 @@ export type TypedEnvelope<K extends MessageKind = MessageKind> = {
 
 // -- REST: assets ----------------------------------------------------------
 
-export interface Asset {
+/** One row of `GET /api/assets`. */
+export interface AssetSummary {
   id: string;
   name: string;
   type: string;
-  parent_id: string | null;
-  criticality: number;
-  age_years: number;
-  spd_id: string | null;
   rated_kw: number | null;
-}
-
-export interface AssetDose {
-  asset_id: string;
+  criticality: number | null;
+  age_years: number | null;
+  spd_id: string | null;
+  trust: TrustStatus;
   dose: number;
+  /** Always the modelling-assumption disclaimer; never a validated law. */
+  dose_model: string;
   spd_consumed_pct: number | null;
-  updated_at: string;
-  /** True when the number came from the simulator rather than a live edge. */
-  simulated?: boolean;
+  spd_status: SpdStatus;
+  open_issues: number;
+  open_work_orders: number;
 }
 
-export interface AssetDetail extends Asset {
-  sensors: SensorStatus[];
-  dose: AssetDose | null;
-  link: LinkStatus | null;
+export interface AssetsResponse {
+  assets: AssetSummary[];
 }
 
-// -- REST: issues and trials ----------------------------------------------
+/** One sensor row of `GET /api/assets/{id}` (D-003). */
+export interface AssetSensor {
+  sensor_id: string;
+  type: string;
+  node_id: string;
+  trust: TrustStatus;
+  reasons: string[];
+  range: { min: number; max: number };
+}
 
-export type IssueStatus =
-  | "AWAITING_TRIAL"
-  | "IN_TRIAL"
-  | "TRIAGED"
-  | "ACTIONED"
-  | "DISMISSED";
+/** `GET /api/assets/{id}` — the asset plus its sensor health (FR-UI-02). */
+export interface AssetDetail extends AssetSummary {
+  /** Configured thresholds, so the UI never hard-codes them (D-004, TR-ARC-06). */
+  spd_warning_pct: number;
+  spd_critical_pct: number;
+  sensors: AssetSensor[];
+}
 
-export interface Issue {
+/** One reading of `GET /api/assets/{id}/timeline`. */
+export interface TimelineReading {
+  ts: string;
+  power_kw: number;
+  expected_kw: number | null;
+  residual_kw: number | null;
+  /** Worst trust across the reading's channels, as stored. */
+  trust: TrustStatus;
+  startup_flag: boolean;
+}
+
+/** One surge of `GET /api/assets/{id}/timeline` (a reduced row). */
+export interface TimelineSurge {
+  ts: string;
+  surge_class: SurgeClass;
+  peak_v: number;
+  dose_increment: number;
+}
+
+export interface TimelineResponse {
+  asset_id: string;
+  /** Oldest first — the router reverses the descending query. */
+  readings: TimelineReading[];
+  /** Newest first. */
+  surges: TimelineSurge[];
+  dose: {
+    dose: number;
+    updated_at: string | null;
+    dose_model: string;
+  };
+}
+
+// -- REST: issues ----------------------------------------------------------
+
+/** Predicted time to failure, in days. Either bound may be absent. */
+export interface TimeLeftDays {
+  low: number | null;
+  high: number | null;
+}
+
+/**
+ * One row of the ranked list (FR-RK-06), as `services/issues.py::summary` builds it.
+ *
+ * `verdict` and `recommended_action` are `null` until Phase 6 runs a trial; the UI
+ * must show "awaiting trial" rather than an empty badge.
+ */
+export interface IssueSummary {
   id: number;
   asset_id: string;
   kind: AnomalyKind;
+  status: IssueStatus;
+  score: number;
   failure_risk: number;
   tenant_impact: number;
   energy_waste: number;
-  score: number;
   excess_kw: number;
-  time_left_low: number | null;
-  time_left_high: number | null;
-  status: IssueStatus;
+  time_left_days: TimeLeftDays;
   review_flag: boolean;
+  verdict: Verdict | null;
+  recommended_action: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface Trial {
-  id: number;
-  issue_id: number;
-  /** TODO: confirm with backend owner — agent output shape is not finalised. */
-  agents: Record<string, unknown>;
+/**
+ * A verdict as stored on a trial.
+ *
+ * Phase 6 produces these; the shape is mirrored from `trial/schemas.py` so the
+ * badge can render a cause and confidence as soon as one exists. Until then every
+ * issue carries `verdict: null`.
+ */
+export interface Verdict {
+  cause: VerdictCause;
   confidence: number;
-  recommendation: string | null;
-  prompt_version: string;
-  created_at: string;
+  disposition: Disposition;
+  time_left_days: TimeLeftDays | null;
+  evidence_ids: string[];
+  summary: string;
 }
 
+export interface OverrideRate {
+  overrides: number;
+  verdicts: number;
+  /** `null` — not 0 — while no verdict exists: an unmeasured rate is not zero. */
+  rate: number | null;
+}
+
+/** The three terms of the priority score, as configured (FR-RK-04, TR-ARC-06). */
+export interface RankingWeights {
+  failure_risk: number;
+  tenant_impact: number;
+  energy_waste: number;
+}
+
+export interface IssuesResponse {
+  issues: IssueSummary[];
+  count: number;
+  override_rate: OverrideRate;
+  /** From config, so the UI never hard-codes a weight (rule 6). */
+  weights: RankingWeights;
+}
+
+/** `evidence.residual_stats` — the only place the edge's training sigma appears. */
+export interface ResidualStats {
+  sigma?: number;
+  k_sigma?: number;
+  drift_days?: number;
+  daily_mean_residuals_kw?: number[];
+  threshold_kw?: number;
+}
+
+export interface IssueEvidence {
+  window_start: string | null;
+  window_end: string | null;
+  trend_kw_per_day: number;
+  residual_stats: ResidualStats;
+  ranking: {
+    residual_severity: number;
+    dose_fraction: number;
+    trend_slope: number;
+  };
+}
+
+export interface WorkOrderBrief {
+  id: number;
+  state: WorkOrderState;
+  created_at: string | null;
+  fixed_at: string | null;
+  recovered_at: string | null;
+}
+
+export interface OverrideBrief {
+  id: number;
+  action: string;
+  new_cause: string | null;
+  reason: string;
+  ts: string | null;
+}
+
+/** `GET /api/issues/{id}` — the ranked row plus its evidence. */
+export interface IssueDetail extends IssueSummary {
+  asset_type: string | null;
+  rated_kw: number | null;
+  criticality: number | null;
+  evidence: IssueEvidence;
+  work_orders: WorkOrderBrief[];
+  overrides: OverrideBrief[];
+  trials: number[];
+  override_rate: OverrideRate;
+}
+
+// -- REST: work orders -----------------------------------------------------
+
+/** `WorkOrderService.to_dict`. */
 export interface WorkOrder {
   id: number;
   issue_id: number;
-  asset_id: string;
-  title: string;
-  /** TODO: confirm with backend owner — status vocabulary not agreed yet. */
-  status: string;
-  assigned_to: string | null;
-  created_at: string;
-  closed_at: string | null;
+  asset_id: string | null;
+  state: WorkOrderState;
+  created_at: string | null;
+  sent_at: string | null;
+  fixed_at: string | null;
+  recovered_at: string | null;
+  summary_en: string | null;
+  summary_ms: string | null;
+  recovery: unknown;
 }
 
-// -- REST: storm (FR-SG-09, FR-STM-01..02) --------------------------------
+// -- REST: storm -----------------------------------------------------------
 
 export interface StormWindow {
   start: string;
@@ -316,23 +415,28 @@ export interface SurgeHistoryResponse {
 
 // -- REST: ledger ----------------------------------------------------------
 
-export interface LedgerEntry {
-  ts: string;
-  asset_id: string;
-  kwh_saved: number;
-  co2_kg_saved: number;
-  /** TODO: confirm with backend owner — MYR conversion needs a tariff config. */
-  myr_saved: number | null;
-  source: "MEASURED" | "MODELLED";
+export interface LedgerEmissionFactor {
+  kg_per_kwh: number | null;
+  source: string | null;
+  year: number | null;
+  configured: boolean;
+  /** `"emission factor not configured"` while the factor is unset (TR-SUS-03). */
+  message: string | null;
 }
 
-export interface LedgerSummary {
-  total_kwh_saved: number;
-  total_co2_kg_saved: number;
-  total_myr_saved: number | null;
-  grid_emission_factor_kg_per_kwh: number | null;
-  emission_factor_source: string | null;
-  entries: LedgerEntry[];
+/**
+ * `GET /api/ledger`.
+ *
+ * `available: false` with a `reason` is the honest Phase 7 stub: the endpoint says
+ * plainly that nothing is computed yet instead of returning zeros that would look
+ * like measurements. The UI must show the reason, never a zeroed metric.
+ */
+export interface LedgerResponse {
+  available: boolean;
+  reason: string | null;
+  metrics: unknown[];
+  label: string;
+  emission_factor: LedgerEmissionFactor;
 }
 
 // -- REST: network ---------------------------------------------------------
@@ -343,28 +447,68 @@ export interface NetworkNode {
   signal_dbm: number;
   latency_ms: number;
   loss_pct: number;
-  last_seen: string | null;
+  ts: string | null;
+  /** FR-NET-08: every simulated 5G element is labelled. */
+  simulated: boolean;
+}
+
+export interface ByteCounters {
+  raw_bytes: number;
+  summary_bytes: number;
+  reduction_pct: number | null;
+  lane: TrafficLane;
+  ts: string | null;
+  raw_counter_source: string;
   simulated: boolean;
 }
 
 export interface NetworkResponse {
   nodes: NetworkNode[];
+  bytes: ByteCounters;
+  configured_nodes: string[];
 }
 
-// -- REST: simulator control (TR-SEC-04..05) ------------------------------
+// -- REST: simulator control (demo mode only, TR-SEC-04..05) ---------------
 
+export interface SimClock {
+  now: string;
+  speed_hours_per_second: number;
+  playing: boolean;
+  day: number;
+  of_days: number;
+  progress_pct: number;
+  /** Echoed back by `POST /api/sim/clock` only. */
+  action?: string;
+}
+
+export interface SimScenarioState {
+  active: boolean;
+  name: string | null;
+  covers: string[];
+  started_at: string | null;
+}
+
+export interface SimLinkState {
+  state: LinkState;
+  simulated: boolean;
+}
+
+/** `GET /api/sim/state`. */
 export interface SimState {
-  clock: {
-    now: string;
-    speed: number;
-    playing: boolean;
-    day: number;
-    of_days: number;
-    progress_pct: number;
+  clock: SimClock;
+  scenario: SimScenarioState;
+  links: Record<string, SimLinkState>;
+  raw_bytes: number;
+  raw_samples: number;
+  messages_sent: number;
+  repairs: unknown[];
+  last_tick: number;
+  config: {
+    seed: number;
+    days: number;
+    interval_minutes: number;
+    power_factor: number;
   };
-  scenario: string | null;
-  links: Record<string, LinkState>;
-  faults: string[];
 }
 
 export interface SimClockRequest {
@@ -378,6 +522,13 @@ export interface SimScenarioRequest {
   restart_clock?: boolean;
 }
 
+/** `POST /api/sim/scenario` — the simulator echoes what it switched to. */
+export interface SimScenarioResponse {
+  started: string;
+  covers: string[];
+  clock: SimClock;
+}
+
 export interface SimLinkRequest {
   node_id: string;
   state: LinkState;
@@ -387,20 +538,47 @@ export interface SimRepairRequest {
   asset_id: string;
 }
 
-/** `POST /api/sim/scenario` — the simulator echoes the scenario it switched to. */
-export interface SimScenarioResponse {
-  started: string;
-}
-
-/** `POST /api/sim/repair` — the asset whose dose was reset. */
+/** `POST /api/sim/repair`. */
 export interface SimRepairResponse {
   asset_id: string;
+  repair_ts: string;
+  faults_removed: unknown[];
 }
 
-/** Every error body the API emits: `{"error": {"code", "message"}}`. */
+// -- REST: trials (Phase 6) ------------------------------------------------
+
+export interface Trial {
+  id: number;
+  issue_id: number;
+  disposition: Disposition;
+  review_flag: boolean;
+  /** True when the verdict came from the cached file — the UI must badge it. */
+  cached: boolean;
+  /** True when a MockLLMProvider produced it — the UI must badge it. */
+  mock: boolean;
+  model: string;
+  prompt_version: string;
+  tokens_in: number;
+  tokens_out: number;
+  started_at: string;
+  finished_at: string | null;
+  packet: unknown;
+  arguments: {
+    prosecutor: unknown;
+    defence: unknown;
+    witness: unknown;
+  };
+  verdict: Verdict | null;
+  error: string | null;
+}
+
+// -- errors ----------------------------------------------------------------
+
+/** Every error body the API emits: `{"error": {"code", "message", "details"}}`. */
 export interface ApiErrorBody {
   error: {
     code: string;
     message: string;
+    details?: unknown;
   };
 }
