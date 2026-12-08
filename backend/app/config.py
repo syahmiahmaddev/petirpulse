@@ -1,0 +1,167 @@
+"""Typed configuration loader for PetirPulse (config/config.yaml + environment variables, TR-ARC-06)."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
+
+
+class SimulationConfig(BaseModel):
+    seed: int = 42
+    days: int = 30
+    interval_minutes: int = 60
+    default_speed_hours_per_second: float = 1.0
+
+
+class AssetConfig(BaseModel):
+    type: str
+    rated_kw: float | None = None
+    criticality: float | None = None
+    age_years: float | None = None
+    spd: str | None = None
+    exposure_weight: float | None = None
+    capacity: float | None = None
+
+
+class SensorDoctorConfig(BaseModel):
+    flatline_samples: int = 6
+    flatline_tolerance: float = 0.001
+    gap_multiplier: float = 2.0
+    mismatch_tolerance: float = 0.15
+    power_factor: float = 0.9
+    ranges: dict[str, tuple[float, float]] = Field(default_factory=dict)
+
+
+class ChillerSenseConfig(BaseModel):
+    training_days: int = 14
+    k_sigma: float = 2.0
+    drift_days: int = 3
+    vibration_cycles: int = 3
+    failure_threshold_excess_pct: float = 20.0
+    prediction_interval: float = 0.8
+    recovery_hours: int = 24
+
+
+class SurgeConfig(BaseModel):
+    correlation_window_s: float = 5.0
+    correlation_radius_km: float = 5.0
+    lightning_min_peak_v: float = 1500.0
+    lightning_max_rise_us: float = 20.0
+    startup_max_peak_v: float = 800.0
+    startup_min_duration_us: float = 100000.0
+    ref_v: float = 1000.0
+    exponent_p: float = 2.0
+    duration_factor_ref_us: float = 50.0
+    spd_warning_pct: float = 70.0
+    spd_critical_pct: float = 85.0
+    storm_end_quiet_minutes: int = 60
+
+
+class RankingConfig(BaseModel):
+    weights: dict[str, float] = Field(
+        default_factory=lambda: {"failure_risk": 0.5, "tenant_impact": 0.3, "energy_waste": 0.2}
+    )
+    failure_risk_blend: dict[str, float] = Field(
+        default_factory=lambda: {"residual_severity": 0.5, "dose_fraction": 0.3, "trend_slope": 0.2}
+    )
+
+
+class TrialConfig(BaseModel):
+    per_call_timeout_s: float = 20.0
+    retries_per_call: int = 1
+    min_confidence: float = 0.60
+    max_range_ratio: float = 1.0
+    missing_agent_confidence_cap: float = 0.5
+    temperature: float = 0.1
+    max_trials_per_hour: int = 30
+    reference_cases_k: int = 3
+    prompt_version: str = "v1"
+
+
+class LLMConfig(BaseModel):
+    provider: str = "openai_compatible"
+    base_url_env: str = "LLM_BASE_URL"
+    api_key_env: str = "LLM_API_KEY"
+    model_env: str = "LLM_MODEL"
+
+
+class LedgerConfig(BaseModel):
+    grid_emission_factor_kg_per_kwh: float | None = None
+    emission_factor_source: str | None = None
+    emission_factor_year: int | None = None
+    undetected_failure_assumption: str = "fault discovered at projected failure date"
+
+
+class StormModeConfig(BaseModel):
+    forecast_lead_minutes: int = 30
+
+
+class NetworkConfig(BaseModel):
+    link_update_seconds: int = 5
+    phone_delivery_target_s: int = 10
+    nodes: list[str] = Field(default_factory=lambda: ["node-ch1", "node-pu1", "node-pu2", "node-sb1"])
+
+
+class APIConfig(BaseModel):
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    demo_mode_env: str = "DEMO_MODE"
+
+
+class EnvSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_provider: str = "openai_compatible"
+    demo_mode: bool = True
+    core_api_url: str = "http://localhost:8000"
+    edge_url: str = "http://localhost:8001"
+    sim_url: str = "http://localhost:8002"
+    database_url: str = f"sqlite:///{REPO_ROOT / 'data' / 'petirpulse.db'}"
+
+
+class AppConfig(BaseModel):
+    simulation: SimulationConfig = Field(default_factory=SimulationConfig)
+    assets: dict[str, AssetConfig] = Field(default_factory=dict)
+    sensor_doctor: SensorDoctorConfig = Field(default_factory=SensorDoctorConfig)
+    chillersense: ChillerSenseConfig = Field(default_factory=ChillerSenseConfig)
+    surge: SurgeConfig = Field(default_factory=SurgeConfig)
+    ranking: RankingConfig = Field(default_factory=RankingConfig)
+    trial: TrialConfig = Field(default_factory=TrialConfig)
+    llm: LLMConfig = Field(default_factory=LLMConfig)
+    ledger: LedgerConfig = Field(default_factory=LedgerConfig)
+    storm_mode: StormModeConfig = Field(default_factory=StormModeConfig)
+    network: NetworkConfig = Field(default_factory=NetworkConfig)
+    api: APIConfig = Field(default_factory=APIConfig)
+    env: EnvSettings = Field(default_factory=EnvSettings)
+
+    @property
+    def demo_mode(self) -> bool:
+        raw = os.getenv(self.api.demo_mode_env)
+        if raw is not None:
+            return raw.strip().lower() in {"1", "true", "yes", "on"}
+        return self.env.demo_mode
+
+
+@lru_cache(maxsize=1)
+def load_config(config_path: Path | None = None) -> AppConfig:
+    path = config_path or Path(os.getenv("PETIRPULSE_CONFIG", str(DEFAULT_CONFIG_PATH)))
+    raw: dict[str, Any] = {}
+    if path.exists():
+        with path.open("r", encoding="utf-8") as fh:
+            raw = yaml.safe_load(fh) or {}
+    return AppConfig(**raw, env=EnvSettings())

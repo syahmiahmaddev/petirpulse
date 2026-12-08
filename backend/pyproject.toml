@@ -1,0 +1,37 @@
+[project]
+name = "petirpulse-backend"
+version = "0.1.0"
+description = "PetirPulse — AINXT Enterprise AI Hackathon (Challenge 04) backend, edge, and simulator services."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.32.0,<1.0.0",
+    "pydantic>=2.9.0,<3.0.0",
+    "pydantic-settings>=2.6.0,<3.0.0",
+    "sqlalchemy>=2.0.35,<3.0.0",
+    "numpy>=1.26.0,<3.0.0",
+    "pandas>=2.2.0,<3.0.0",
+    "scikit-learn>=1.5.0,<2.0.0",
+    "httpx>=0.27.0,<1.0.0",
+    "websockets>=13.0,<16.0",
+    "PyYAML>=6.0.2,<7.0.0",
+    "structlog>=24.4.0,<26.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "pytest-asyncio>=0.24.0,<1.0.0",
+    "ruff>=0.7.0,<1.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*", "sim*", "edge*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["..", "."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

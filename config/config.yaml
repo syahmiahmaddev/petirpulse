@@ -1,0 +1,89 @@
+simulation:
+  seed: 42
+  days: 30
+  interval_minutes: 60
+  default_speed_hours_per_second: 1
+
+assets:
+  CH-1: {type: chiller, rated_kw: 350, criticality: 0.9, age_years: 12, spd: SPD-1, exposure_weight: 1.0}   # proposed
+  PU-1: {type: pump, rated_kw: 30, criticality: 0.5, age_years: 8, spd: SPD-1, exposure_weight: 0.6}        # proposed
+  PU-2: {type: pump, rated_kw: 30, criticality: 0.5, age_years: 8, spd: SPD-1, exposure_weight: 0.6}        # proposed
+  SB-1: {type: switchboard, criticality: 0.8, age_years: 12, spd: SPD-1, exposure_weight: 1.0}               # proposed
+  SPD-1: {type: spd, capacity: 100.0}                                                                      # proposed, model unit
+  # OPEN ITEM: exact asset-to-SPD mapping (SRS open item 5)
+
+sensor_doctor:
+  flatline_samples: 6
+  flatline_tolerance: 0.001        # proposed, absolute change
+  gap_multiplier: 2
+  mismatch_tolerance: 0.15
+  power_factor: 0.9                # proposed
+  ranges:                          # proposed physical ranges per sensor type
+    power_kw: [0, 500]
+    current_a: [0, 800]
+    voltage_v: [360, 440]
+    vibration_mm_s: [0, 20]
+    temp_c: [0, 60]
+
+chillersense:
+  training_days: 14
+  k_sigma: 2.0
+  drift_days: 3
+  vibration_cycles: 3
+  failure_threshold_excess_pct: 20     # proposed
+  prediction_interval: 0.8             # proposed
+  recovery_hours: 24
+
+surge:
+  correlation_window_s: 5
+  correlation_radius_km: 5
+  lightning_min_peak_v: 1500           # proposed signature threshold
+  lightning_max_rise_us: 20            # proposed
+  startup_max_peak_v: 800              # proposed
+  startup_min_duration_us: 100000      # proposed (inrush lasts ~0.1 s or more)
+  ref_v: 1000                          # proposed, dose model
+  exponent_p: 2
+  duration_factor_ref_us: 50           # proposed: duration_factor = duration_us / ref
+  spd_warning_pct: 70
+  spd_critical_pct: 85
+  storm_end_quiet_minutes: 60
+
+ranking:
+  weights: {failure_risk: 0.5, tenant_impact: 0.3, energy_waste: 0.2}
+  failure_risk_blend: {residual_severity: 0.5, dose_fraction: 0.3, trend_slope: 0.2}   # proposed
+
+trial:
+  per_call_timeout_s: 20
+  retries_per_call: 1
+  min_confidence: 0.60
+  max_range_ratio: 1.0                 # proposed: (high-low)/midpoint above this adds review flag
+  missing_agent_confidence_cap: 0.5    # proposed
+  temperature: 0.1
+  max_trials_per_hour: 30
+  reference_cases_k: 3
+  prompt_version: "v1"
+
+llm:
+  provider: openai_compatible          # or mock
+  base_url_env: LLM_BASE_URL
+  api_key_env: LLM_API_KEY
+  model_env: LLM_MODEL
+  # OPEN ITEM: provider and model (SRS open item 3)
+
+ledger:
+  grid_emission_factor_kg_per_kwh: null   # OPEN ITEM: set with source and year before demo
+  emission_factor_source: null
+  emission_factor_year: null
+  undetected_failure_assumption: "fault discovered at projected failure date"
+
+storm_mode:
+  forecast_lead_minutes: 30
+
+network:
+  link_update_seconds: 5
+  phone_delivery_target_s: 10
+  nodes: [node-ch1, node-pu1, node-pu2, node-sb1]
+
+api:
+  cors_origins: ["http://localhost:3000"]
+  demo_mode_env: DEMO_MODE
