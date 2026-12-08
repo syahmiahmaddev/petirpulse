@@ -193,6 +193,37 @@ def scenarios() -> dict[str, list[str]]:
     return {"scenarios": list_scenarios()}
 
 
+@app.get("/forecast")
+def forecast() -> dict[str, Any]:
+    """Next storm relative to the simulated clock (FR-STM-01, TR-ARC-04).
+
+    Reads the generator's storm schedule, not a real weather service: the
+    payload is labelled ``simulated`` so no caller can mistake it for a forecast
+    feed. Returns ``next_storm_start: None`` when the schedule is exhausted.
+    """
+    runtime = get_runtime()
+    engine = runtime.engine
+    now = engine.clock.now
+    # ``generator.storms`` already holds (start, end) datetimes (see
+    # ``_build_context``); the schedule is generated once, so nothing hidden.
+    upcoming = [(start, end) for start, end in engine.generator.storms if end >= now]
+    if not upcoming:
+        return {
+            "next_storm_start": None,
+            "next_storm_end": None,
+            "minutes_until": None,
+            "simulated": True,
+        }
+    start, end = min(upcoming, key=lambda window: window[0])
+    minutes_until = (start - now).total_seconds() / 60.0
+    return {
+        "next_storm_start": start.isoformat(),
+        "next_storm_end": end.isoformat(),
+        "minutes_until": round(minutes_until, 3),
+        "simulated": True,
+    }
+
+
 @app.get("/raw-bytes")
 def raw_bytes() -> dict[str, Any]:
     runtime = get_runtime()
