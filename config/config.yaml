@@ -18,6 +18,7 @@ sensor_doctor:
   gap_multiplier: 2
   mismatch_tolerance: 0.15
   power_factor: 0.9                # proposed
+  soft_flag_repeat_limit: 2        # proposed: repeated soft flags make a sensor UNTRUSTED
   ranges:                          # proposed physical ranges per sensor type
     power_kw: [0, 500]
     current_a: [0, 800]
@@ -33,6 +34,8 @@ chillersense:
   failure_threshold_excess_pct: 20     # proposed
   prediction_interval: 0.8             # proposed
   recovery_hours: 24
+  ridge_alpha: 1.0                 # proposed: Ridge regularisation for the baseline
+  vibration_window_hours: 24       # proposed: one pump operating cycle
 
 surge:
   correlation_window_s: 5
@@ -62,6 +65,7 @@ trial:
   max_trials_per_hour: 30
   reference_cases_k: 3
   prompt_version: "v1"
+  enabled: false                   # feature flag TRIAL_ENABLED; the trial arrives in Phase 6
 
 llm:
   provider: openai_compatible          # or mock
@@ -87,3 +91,5 @@ network:
 api:
   cors_origins: ["http://localhost:3000"]
   demo_mode_env: DEMO_MODE
+  rate_limit_requests_per_minute: 30   # TR-SEC-04, per caller
+  rate_limit_window_s: 60

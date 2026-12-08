@@ -145,3 +145,35 @@ class ByteCounter(BaseModel):
     raw_bytes: int
     summary_bytes: int
     lane: TrafficLane
+
+
+# ---------------------------------------------------------------------------
+# Stream frame (the envelope every stream and WebSocket socket carries)
+# ---------------------------------------------------------------------------
+
+FRAME_VERSION = 1
+
+
+def frame(message_type: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Wrap one message as ``{"v": 1, "type": ..., "data": ...}``.
+
+    The envelope is transport metadata only: ``data`` is the untouched v1
+    payload, so no scenario name, fault kind or ground truth can ride along
+    (TR-ARC-04, TR-SEC-08).
+    """
+    return {"v": FRAME_VERSION, "type": message_type, "data": data}
+
+
+def unwrap_frame(raw: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Return ``(type, data)`` of a v1 frame.
+
+    Raises ``ValueError`` for another version or shape: a frame the reader does
+    not understand must be rejected, not guessed at (TR-INT-03).
+    """
+    if raw.get("v") != FRAME_VERSION:
+        raise ValueError(f"unsupported frame version {raw.get('v')!r}")
+    message_type = raw.get("type")
+    data = raw.get("data")
+    if not isinstance(message_type, str) or not isinstance(data, dict):
+        raise ValueError("a frame needs a string 'type' and an object 'data'")
+    return message_type, data

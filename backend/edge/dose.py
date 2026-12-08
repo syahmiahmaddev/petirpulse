@@ -210,9 +210,7 @@ def new_ledger(cfg: AppConfig) -> DoseLedger:
     return DoseLedger(cfg=cfg)
 
 
-def dose_for_event(
-    event: RawSurgeEvent, surge_class: SurgeClass, cfg: AppConfig
-) -> float:
+def dose_for_event(event: RawSurgeEvent, surge_class: SurgeClass, cfg: AppConfig) -> float:
     """Increment for one event without touching a ledger (``0.0`` unless lightning)."""
     if surge_class != LIGHTNING_SURGE:
         return 0.0
