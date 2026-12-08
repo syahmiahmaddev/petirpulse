@@ -1,0 +1,9 @@
+# AT-08: ambiguous evidence -> confidence below threshold -> MONITOR, no work order.
+title: Low-confidence anomaly
+covers: [FR-TR-09, AT-08]
+start_offset_hours: 12
+faults:
+  - {kind: sensor_flatline, asset: CH-1, signal: temp_c, start_offset_hours: 12.0, duration_hours: 2.0, params: {hold_after_hours: 1.0}}
+  - {kind: chiller_fouling, asset: CH-1, signal: power_kw, start_offset_hours: 0.0, duration_hours: 12.0, params: {peak_excess_pct: 6.0}}
+ground_truth:
+  - {asset: CH-1, true_cause: NORMAL_LOAD, notes: "small excursion, not actionable"}

@@ -1,0 +1,11 @@
+# AT-02: pump start command in a storm -> MOTOR_STARTUP, no dose added.
+title: Pump startup surge during a storm
+covers: [FR-SG-01, FR-SG-02, AT-02]
+start_offset_hours: 0
+surges:
+  - {asset: PU-1, start_offset_hours: 1.0, peak_v: 540.0, rise_us: 180.0, duration_us: 160000.0, start_cmd: true}
+  - {asset: PU-2, start_offset_hours: 3.0, peak_v: 610.0, rise_us: 150.0, duration_us: 210000.0, start_cmd: true}
+faults: []
+ground_truth:
+  - {asset: PU-1, true_cause: NORMAL_LOAD, notes: "motor startup, not a lightning surge"}
+  - {asset: PU-2, true_cause: NORMAL_LOAD, notes: "motor startup, not a lightning surge"}

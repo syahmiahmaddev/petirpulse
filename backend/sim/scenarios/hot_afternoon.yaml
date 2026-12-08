@@ -1,0 +1,8 @@
+# AT-01: a hot afternoon raises chiller load; the baseline explains it, no alert.
+title: Hot afternoon raises chiller load
+covers: [FR-CS-04, AT-01]
+start_offset_hours: 0
+hot_afternoon: {start_hours: 0, end_hours: 72, delta_c: 7.0}  # 3 hot days
+faults: []
+ground_truth:
+  - {asset: CH-1, true_cause: NORMAL_LOAD, notes: "outdoor temperature above the weather baseline"}

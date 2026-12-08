@@ -1,0 +1,10 @@
+# AT-11: same damaging post-storm drift, but the core runs with no LLM and uses a cached verdict.
+title: LLM unavailable
+covers: [FR-TR-11, FR-UI-08, AT-11]
+start_offset_hours: 16
+surges:
+  - {asset: CH-1, start_offset_hours: 0.5, peak_v: 3500.0, rise_us: 4.5, duration_us: 80.0, energy_j: 450.0}
+faults:
+  - {kind: chiller_fouling, asset: CH-1, signal: power_kw, start_offset_hours: 6.0, duration_hours: 336.0, params: {peak_excess_pct: 27.0}}
+ground_truth:
+  - {asset: CH-1, true_cause: LIGHTNING_DAMAGE, notes: "same evidence as drift_after_storm; expected verdict comes from cache"}

@@ -1,0 +1,14 @@
+# AT-05: storm with several lightning surges; dose meters rise, SPD status updates.
+title: Storm with multiple lightning surges
+covers: [FR-SG-03, FR-SG-04, FR-SG-05, FR-SG-06, FR-SG-07, FR-SG-08, FR-SG-09, AT-05]
+start_offset_hours: 16
+surges:
+  - {asset: CH-1, start_offset_hours: 0.5, peak_v: 2800.0, rise_us: 6.0, duration_us: 70.0, energy_j: 340.0}
+  - {asset: SB-1, start_offset_hours: 0.6, peak_v: 3400.0, rise_us: 4.0, duration_us: 60.0, energy_j: 420.0}
+  - {asset: CH-1, start_offset_hours: 1.4, peak_v: 3100.0, rise_us: 5.0, duration_us: 90.0, energy_j: 380.0}
+  - {asset: PU-1, start_offset_hours: 2.2, peak_v: 2200.0, rise_us: 9.0, duration_us: 55.0, energy_j: 260.0}
+  - {asset: SB-1, start_offset_hours: 3.0, peak_v: 3600.0, rise_us: 3.5, duration_us: 65.0, energy_j: 455.0}
+faults: []
+ground_truth:
+  - {asset: CH-1, true_cause: LIGHTNING_DAMAGE, notes: "three surges in one storm"}
+  - {asset: SB-1, true_cause: LIGHTNING_DAMAGE, notes: "SPD consumption rises over the storm"}

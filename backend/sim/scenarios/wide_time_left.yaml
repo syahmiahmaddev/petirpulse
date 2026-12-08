@@ -1,0 +1,8 @@
+# AT-07: a worn pump with a wide predicted time-left range -> human-review flag.
+title: Wide time-left range on a worn pump
+covers: [FR-TR-10, AT-07]
+start_offset_hours: 12
+faults:
+  - {kind: pump_bearing_wear, asset: PU-2, signal: vibration_mm_s, start_offset_hours: 0.0, duration_hours: 240.0, params: {peak_vibration: 8.5}}
+ground_truth:
+  - {asset: PU-2, true_cause: NORMAL_WEAR_FOULING, notes: "bearing wear over months, not storm damage"}
