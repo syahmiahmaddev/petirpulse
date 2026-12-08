@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import DoseMeter from "@/components/DoseMeter";
 import SpdLifeBar from "@/components/SpdLifeBar";
 import StormBanner from "@/components/StormBanner";
+import SurgeHistory from "@/components/SurgeHistory";
+import type { SurgeHistoryEvent } from "@/lib/types";
 
 /**
  * Component preview page with hard-coded sample data.
@@ -20,6 +22,55 @@ const SAMPLE_ACTIONS = [
   "Switch servers to UPS",
   "Prepare generators",
   "Check SPD-1 (82% used)",
+];
+
+/** Newest first, matching what `GET /api/storm/surges` returns. */
+const SAMPLE_SURGES: SurgeHistoryEvent[] = [
+  {
+    ts: "2026-01-06T14:41:00+00:00",
+    asset_id: "CH-1",
+    surge_class: "LIGHTNING_SURGE",
+    peak_v: 2100,
+    rise_us: 7,
+    duration_us: 90,
+    dose_increment: 6,
+  },
+  {
+    ts: "2026-01-05T14:29:00+00:00",
+    asset_id: "CH-1",
+    surge_class: "UNKNOWN",
+    peak_v: 1500,
+    rise_us: 20,
+    duration_us: 150,
+    dose_increment: 4,
+  },
+  {
+    ts: "2026-01-05T14:17:00+00:00",
+    asset_id: "PU-1",
+    surge_class: "MOTOR_STARTUP",
+    peak_v: 900,
+    rise_us: 40,
+    duration_us: 300,
+    dose_increment: 0,
+  },
+  {
+    ts: "2026-01-05T14:10:00+00:00",
+    asset_id: "PU-1",
+    surge_class: "LIGHTNING_SURGE",
+    peak_v: 2000,
+    rise_us: 9,
+    duration_us: 70,
+    dose_increment: 30,
+  },
+  {
+    ts: "2026-01-05T14:05:00+00:00",
+    asset_id: "CH-1",
+    surge_class: "LIGHTNING_SURGE",
+    peak_v: 2500,
+    rise_us: 8,
+    duration_us: 80,
+    dose_increment: 12,
+  },
 ];
 
 export default function ComponentPreviewPage() {
@@ -63,6 +114,29 @@ export default function ComponentPreviewPage() {
           <SpdLifeBar spdId="SPD-1" consumedPct={42} />
           <SpdLifeBar spdId="SPD-2" consumedPct={74} />
           <SpdLifeBar spdId="SPD-3" consumedPct={91} />
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          SurgeHistory
+        </h2>
+        <SurgeHistory
+          events={SAMPLE_SURGES}
+          counts={{ LIGHTNING_SURGE: 3, MOTOR_STARTUP: 1, UNKNOWN: 1 }}
+        />
+        {/* Empty state and capped state, both from literals: the cap note
+            ("2 older rows not shown") is the only thing they exercise. */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <SurgeHistory
+            events={[]}
+            counts={{ LIGHTNING_SURGE: 0, MOTOR_STARTUP: 0, UNKNOWN: 0 }}
+          />
+          <SurgeHistory
+            events={SAMPLE_SURGES}
+            counts={{ LIGHTNING_SURGE: 3, MOTOR_STARTUP: 1, UNKNOWN: 1 }}
+            maxRows={3}
+          />
         </div>
       </section>
     </main>

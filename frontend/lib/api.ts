@@ -24,6 +24,7 @@ import type {
   StormForecast,
   StormRecommendationsResponse,
   StormTriageResponse,
+  SurgeHistoryResponse,
   Trial,
   WorkOrder,
 } from "./types";
@@ -164,6 +165,24 @@ export function getStormRecommendations(
   signal?: AbortSignal,
 ): Promise<StormRecommendationsResponse> {
   return request<StormRecommendationsResponse>("/api/storm/recommendations", { signal });
+}
+
+/**
+ * FR-SG-07 / FR-SG-08: recent surge events, newest first, plus counts per class.
+ *
+ * `limit` is clamped by the backend to 1..500; the UI default of 50 is the same
+ * value the API applies when nothing is passed.
+ */
+export function getSurgeHistory(
+  assetId?: string,
+  limit?: number,
+  signal?: AbortSignal,
+): Promise<SurgeHistoryResponse> {
+  const query = new URLSearchParams();
+  if (assetId !== undefined && assetId !== "") query.set("asset_id", assetId);
+  if (limit !== undefined) query.set("limit", String(limit));
+  const suffix = query.toString() === "" ? "" : `?${query.toString()}`;
+  return request<SurgeHistoryResponse>(`/api/storm/surges${suffix}`, { signal });
 }
 
 // -- ledger ---------------------------------------------------------------

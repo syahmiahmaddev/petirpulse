@@ -334,3 +334,140 @@ def test_seeded_tables_are_queryable(session_factory: Any, seeded: None) -> None
     with session_factory() as session:
         assert len(list(session.scalars(select(StrikeModel)))) == 3
         assert len(list(session.scalars(select(SurgeEventModel)))) == 3
+
+
+# -- surge history (FR-SG-07, FR-SG-08) -------------------------------------
+
+
+def _add_mixed_surges(factory: sessionmaker[Session]) -> None:
+    """Add one MOTOR_STARTUP and one UNKNOWN beside the seeded lightning surges.
+
+    Timestamps sit between the existing rows, so an ordering assertion has to
+    look at the actual clock rather than at insertion order.
+    """
+    storm_start = T0 + timedelta(hours=24)
+    with factory() as session:
+        session.add_all(
+            [
+                SurgeEventModel(
+                    asset_id="PU-1",
+                    ts=storm_start + timedelta(minutes=7),
+                    peak_v=900.0,
+                    rise_us=40.0,
+                    duration_us=300.0,
+                    energy_j=40.0,
+                    start_cmd=True,
+                    surge_class="MOTOR_STARTUP",
+                    dose_increment=0.0,
+                ),
+                SurgeEventModel(
+                    asset_id="CH-1",
+                    ts=storm_start + timedelta(minutes=8),
+                    peak_v=1500.0,
+                    rise_us=20.0,
+                    duration_us=150.0,
+                    energy_j=90.0,
+                    start_cmd=False,
+                    surge_class="UNKNOWN",
+                    dose_increment=4.0,
+                ),
+            ]
+        )
+        session.commit()
+
+
+def test_surge_history_is_newest_first(session_factory: Any, seeded: None) -> None:
+    """FR-SG-07: the list opens with the most recent surge."""
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        body = client.get("/api/storm/surges").json()
+
+    stamps = [datetime.fromisoformat(event["ts"]) for event in body["events"]]
+    assert len(stamps) == 3
+    assert stamps == sorted(stamps, reverse=True)
+    # The day-6 lone strike is the latest row in the fixture.
+    assert body["events"][0]["asset_id"] == "CH-1"
+    assert body["events"][0]["dose_increment"] == 6.0
+
+
+def test_surge_history_timestamps_are_aware_utc(session_factory: Any, seeded: None) -> None:
+    """TR-DAT-06: every stamp carries an offset, even out of SQLite."""
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        events = client.get("/api/storm/surges").json()["events"]
+
+    for event in events:
+        parsed = datetime.fromisoformat(event["ts"])
+        assert parsed.tzinfo is not None
+        assert parsed.utcoffset() == timedelta(0)
+
+
+def test_surge_history_filters_by_asset(session_factory: Any, seeded: None) -> None:
+    """The asset filter is an exact match, and narrows the counts too."""
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        body = client.get("/api/storm/surges", params={"asset_id": "PU-1"}).json()
+
+    assert [event["asset_id"] for event in body["events"]] == ["PU-1"]
+    assert body["counts"]["LIGHTNING_SURGE"] == 1
+    assert body["counts"]["MOTOR_STARTUP"] == 0
+    assert body["counts"]["UNKNOWN"] == 0
+
+
+def test_surge_history_unknown_asset_returns_nothing(session_factory: Any, seeded: None) -> None:
+    """An unknown id is an empty list, not a 404: the panel renders it as such."""
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        response = client.get("/api/storm/surges", params={"asset_id": "NOPE-9"})
+
+    assert response.status_code == 200
+    assert response.json()["events"] == []
+    assert set(response.json()["counts"].values()) == {0}
+
+
+def test_surge_history_counts_every_class(session_factory: Any, seeded: None) -> None:
+    """All three classes are reported, including the ones with zero rows."""
+    _add_mixed_surges(session_factory)
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        counts = client.get("/api/storm/surges").json()["counts"]
+
+    assert counts == {"LIGHTNING_SURGE": 3, "MOTOR_STARTUP": 1, "UNKNOWN": 1}
+
+
+def test_surge_history_limit_truncates_without_changing_counts(
+    session_factory: Any, seeded: None
+) -> None:
+    """`limit` caps the rows; the counts still describe the whole filtered set."""
+    _add_mixed_surges(session_factory)
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        body = client.get("/api/storm/surges", params={"limit": 2}).json()
+
+    assert len(body["events"]) == 2
+    assert sum(body["counts"].values()) == 5
+
+
+def test_surge_history_limit_above_the_cap_is_rejected(
+    session_factory: Any, seeded: None
+) -> None:
+    """A limit over 500 is a client error, not a silent clamp to 500."""
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        too_big = client.get("/api/storm/surges", params={"limit": 501})
+        at_cap = client.get("/api/storm/surges", params={"limit": 500})
+
+    assert too_big.status_code == 422
+    assert at_cap.status_code == 200
+    assert len(at_cap.json()["events"]) == 3
+
+
+def test_surge_history_defaults_to_fifty_rows(session_factory: Any, seeded: None) -> None:
+    """The documented default is served when the caller passes no limit."""
+    app = _app(session_factory)
+    with TestClient(app) as client:
+        response = client.get("/api/storm/surges")
+
+    assert response.status_code == 200
+    assert len(response.json()["events"]) == 3
+    assert storm_api.SURGE_HISTORY_DEFAULT_LIMIT == 50

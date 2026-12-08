@@ -18,8 +18,8 @@ from datetime import timedelta
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.config import AppConfig, load_config
@@ -42,8 +42,32 @@ FORECAST_TIMEOUT_S = 2.0
 # deliberately generous and the exact window is applied again in Python.
 WINDOW_SLACK = timedelta(minutes=1)
 
+# FR-SG-08 / FR-SG-07 history bounds. The default is what the UI asks for; the
+# ceiling stops a browser (or a script) from pulling the whole table at once.
+SURGE_HISTORY_DEFAULT_LIMIT = 50
+SURGE_HISTORY_MAX_LIMIT = 500
+
+# Every class the classifier can emit, in the order the UI lists them. A count is
+# always reported for all three, so the panel never has to guess at a missing key.
+SURGE_CLASSES: tuple[str, ...] = ("LIGHTNING_SURGE", "MOTOR_STARTUP", "UNKNOWN")
+
 SessionDep = Annotated[Session, Depends(get_session)]
 ConfigDep = Annotated[AppConfig, Depends(load_config)]
+# Both are ``Query`` annotations rather than bare defaults: a bare ``str | None =
+# None`` after a Depends parameter is fine, but ``Annotated`` keeps the parameter
+# documentation and validation in one place (AI_CODING_RULES §4, ruff B008).
+AssetFilterDep = Annotated[
+    str | None,
+    Query(description="Only surges for this exact asset id."),
+]
+LimitDep = Annotated[
+    int,
+    Query(
+        ge=1,
+        le=SURGE_HISTORY_MAX_LIMIT,
+        description="Rows to return, newest first.",
+    ),
+]
 
 
 def sim_base_url() -> str:
@@ -124,4 +148,72 @@ def recommendations(
     }
 
 
-__all__ = ["get_http_client", "recommendations", "router", "sim_base_url", "triage"]
+@router.get("/surges")
+def surge_history(
+    session: SessionDep,
+    asset_id: AssetFilterDep = None,
+    limit: LimitDep = SURGE_HISTORY_DEFAULT_LIMIT,
+) -> dict[str, Any]:
+    """Recent surge events, newest first, with counts per class (FR-SG-07, FR-SG-08).
+
+    ``asset_id`` is an exact match, not a prefix: asset ids are unique and the UI
+    passes them straight from the triage response. Both counts and rows describe
+    the same filtered set, so a panel can never show "3 unknown" above a table
+    that only lists one of them.
+    """
+    limit = max(1, min(limit, SURGE_HISTORY_MAX_LIMIT))
+
+    rows_statement = (
+        select(SurgeEventModel)
+        # id breaks ties: the simulator can emit two surges with the same ts, and
+        # an unstable order would make the list jump between two identical polls.
+        .order_by(SurgeEventModel.ts.desc(), SurgeEventModel.id.desc())
+        .limit(limit)
+    )
+    counts_statement = select(
+        SurgeEventModel.surge_class,
+        func.count(),
+    ).group_by(SurgeEventModel.surge_class)
+
+    # The filter is applied to both statements, but only when one is needed: an
+    # unconditional ``.where(*[])`` reads as a no-op while implying a filter.
+    if asset_id is not None:
+        rows_statement = rows_statement.where(SurgeEventModel.asset_id == asset_id)
+        counts_statement = counts_statement.where(SurgeEventModel.asset_id == asset_id)
+
+    rows = list(session.scalars(rows_statement))
+
+    counts: dict[str, int] = dict.fromkeys(SURGE_CLASSES, 0)
+    for surge_class, count in session.execute(counts_statement):
+        # A class the enum does not know about (an older row, a future one) is
+        # still counted rather than dropped, so the totals always add up.
+        counts[surge_class] = int(count)
+
+    events = [
+        {
+            # SQLite hands back naive datetimes for a timezone-aware column, so
+            # the stamp is normalised before serialising (TR-DAT-06).
+            "ts": as_utc(row.ts).isoformat(),
+            "asset_id": row.asset_id,
+            "surge_class": row.surge_class,
+            "peak_v": row.peak_v,
+            "rise_us": row.rise_us,
+            "duration_us": row.duration_us,
+            "dose_increment": row.dose_increment,
+        }
+        for row in rows
+    ]
+    return {"events": events, "counts": counts}
+
+
+__all__ = [
+    "SURGE_CLASSES",
+    "SURGE_HISTORY_DEFAULT_LIMIT",
+    "SURGE_HISTORY_MAX_LIMIT",
+    "get_http_client",
+    "recommendations",
+    "router",
+    "sim_base_url",
+    "surge_history",
+    "triage",
+]

@@ -1,32 +1,44 @@
 "use client";
 
 /**
- * Storm panel for /demo (FR-STM-01..02, FR-SG-08).
+ * Storm panel for /demo (FR-STM-01..02, FR-SG-07..08).
  *
- * Two questions, kept apart on purpose:
+ * Three questions, kept apart on purpose:
  *
  * - "What should we do now?" — the recommendation list, from the core API, fed
  *   through `StormBanner` so the demo and the real product show the same words.
  * - "What did the storm cost us?" — the post-storm triage list, one `DoseMeter`
  *   per asset, from the same endpoint the operator screen uses.
+ * - "What actually hit us?" — the surge history table, so the dose above can be
+ *   checked against the individual events that produced it.
  *
  * The banner is always given `simulated`, because the forecast it displays comes
  * from the simulator's own schedule and never from a weather service. Loading
- * and failure are stated in text under the panel rather than replacing it, so a
+ * and failure are stated in text under each block rather than replacing it, so a
  * reviewer can still see the last good numbers.
  */
 
 import DoseMeter from "@/components/DoseMeter";
 import StormBanner from "@/components/StormBanner";
-import { getStormRecommendations, getStormTriage } from "@/lib/api";
+import SurgeHistory from "@/components/SurgeHistory";
+import { getStormRecommendations, getStormTriage, getSurgeHistory } from "@/lib/api";
 import { tt, usePolled } from "./demo-ui";
 
 /** Matches the simulator's refresh cadence for the panels above. */
 const REFRESH_MS = 2_000;
 
+/** The table only shows the recent tail; the API allows up to 500. */
+const HISTORY_LIMIT = 50;
+
 export function StormPanel() {
   const recommendations = usePolled(getStormRecommendations, REFRESH_MS);
   const triage = usePolled(getStormTriage, REFRESH_MS);
+  // Unfiltered across assets: during a demo the interesting question is "which
+  // asset took the hit", which the Asset column answers without a second click.
+  const surges = usePolled(
+    (signal) => getSurgeHistory(undefined, HISTORY_LIMIT, signal),
+    REFRESH_MS,
+  );
 
   const forecast = recommendations.data?.forecast ?? null;
   const actions = recommendations.data?.actions ?? [];
@@ -93,6 +105,16 @@ export function StormPanel() {
           </div>
         )}
       </div>
+
+      {surges.error ? (
+        <p className="text-xs text-rose-300" role="alert">
+          ▲ {surges.error}
+        </p>
+      ) : null}
+
+      {surges.data ? (
+        <SurgeHistory events={surges.data.events} counts={surges.data.counts} />
+      ) : null}
     </section>
   );
 }

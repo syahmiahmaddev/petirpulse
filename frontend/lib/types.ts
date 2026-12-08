@@ -291,6 +291,29 @@ export interface StormRecommendationsResponse {
   forecast: StormForecast | null;
 }
 
+/** One row of the surge history table (FR-SG-07, FR-SG-08). */
+export interface SurgeHistoryEvent {
+  /** ISO 8601 with a UTC offset — always aware, never a bare local time. */
+  ts: string;
+  asset_id: string;
+  surge_class: SurgeClass;
+  peak_v: number;
+  rise_us: number;
+  duration_us: number;
+  dose_increment: number;
+}
+
+/**
+ * `GET /api/storm/surges`.
+ *
+ * `events` is capped by `limit`; `counts` always covers the whole filtered set,
+ * so the two are deliberately not the same population.
+ */
+export interface SurgeHistoryResponse {
+  events: SurgeHistoryEvent[];
+  counts: Record<SurgeClass, number>;
+}
+
 // -- REST: ledger ----------------------------------------------------------
 
 export interface LedgerEntry {
