@@ -77,9 +77,13 @@ class SurgeEventModel(Base):
     __table_args__ = (
         Index("ix_surge_events_asset_id", "asset_id"),
         Index("ix_surge_events_ts", "ts"),
+        # The edge resends anything it could not deliver; the id makes a resend a no-op.
+        Index("ux_surge_events_event_id", "event_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Nullable only for rows written before the column existed.
+    event_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id"), nullable=False)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     peak_v: Mapped[float] = mapped_column(Float, nullable=False)
@@ -118,6 +122,8 @@ class Issue(Base):
     time_left_high: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="AWAITING_TRIAL")
     review_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The latest anomaly candidate's window, trend and residual statistics.
+    evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -144,7 +150,6 @@ class Trial(Base):
     prompt_version: Mapped[str] = mapped_column(String(32), nullable=False, default="v1")
     tokens_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    timings_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

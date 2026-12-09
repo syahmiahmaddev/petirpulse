@@ -193,6 +193,37 @@ def scenarios() -> dict[str, list[str]]:
     return {"scenarios": list_scenarios()}
 
 
+@app.get("/forecast")
+def forecast() -> dict[str, Any]:
+    """Next storm relative to the simulated clock (FR-STM-01, TR-ARC-04).
+
+    Reads the generator's storm schedule, not a real weather service: the
+    payload is labelled ``simulated`` so no caller can mistake it for a forecast
+    feed. Returns ``next_storm_start: None`` when the schedule is exhausted.
+    """
+    runtime = get_runtime()
+    engine = runtime.engine
+    now = engine.clock.now
+    # ``generator.storms`` already holds (start, end) datetimes (see
+    # ``_build_context``); the schedule is generated once, so nothing hidden.
+    upcoming = [(start, end) for start, end in engine.generator.storms if end >= now]
+    if not upcoming:
+        return {
+            "next_storm_start": None,
+            "next_storm_end": None,
+            "minutes_until": None,
+            "simulated": True,
+        }
+    start, end = min(upcoming, key=lambda window: window[0])
+    minutes_until = (start - now).total_seconds() / 60.0
+    return {
+        "next_storm_start": start.isoformat(),
+        "next_storm_end": end.isoformat(),
+        "minutes_until": round(minutes_until, 3),
+        "simulated": True,
+    }
+
+
 @app.get("/raw-bytes")
 def raw_bytes() -> dict[str, Any]:
     runtime = get_runtime()
@@ -285,6 +316,20 @@ def _envelope(message: dict[str, Any]) -> dict[str, Any]:
     return {"v": 1, "type": message["kind"], "data": message["payload"]}
 
 
+def _next_cursor(engine: SimEngine, sent_tick: int) -> int:
+    """Return the cursor a stream client should read from next.
+
+    A reset clears the backlog and restarts tick indices from zero (FR-SIM-10).
+    A cursor captured before that reset would never match a newer tick again, so
+    the stream would spin forever sending nothing — and because the socket stays
+    open the edge would see no disconnect and never reconnect. During normal
+    playback ``buffered_tick`` only grows, so the guard never fires spuriously.
+    """
+    if engine.buffered_tick < sent_tick:
+        return engine.buffered_tick - 1
+    return sent_tick
+
+
 @app.websocket("/stream")
 async def stream(websocket: WebSocket) -> None:
     """Send RawReading, RawSurgeEvent, Strike and NodeHeartbeat as JSON (TR-ARC-03).
@@ -299,6 +344,7 @@ async def stream(websocket: WebSocket) -> None:
     sent_tick = engine.buffered_tick - 1  # start with the tick that is ready now
     try:
         while True:
+            sent_tick = _next_cursor(engine, sent_tick)
             pending = engine.pending(sent_tick)
             if not pending:
                 await asyncio.sleep(SCHEDULER_RESOLUTION_S)

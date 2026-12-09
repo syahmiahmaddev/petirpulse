@@ -39,6 +39,9 @@ class SensorDoctorConfig(BaseModel):
     mismatch_tolerance: float = 0.15
     power_factor: float = 0.9
     ranges: dict[str, tuple[float, float]] = Field(default_factory=dict)
+    # proposed: soft flags (missing value, power mismatch) repeated this many
+    # samples in a row make a sensor UNTRUSTED (TDD 4.2 "repeated soft flags").
+    soft_flag_repeat_limit: int = 2
 
 
 class ChillerSenseConfig(BaseModel):
@@ -49,6 +52,10 @@ class ChillerSenseConfig(BaseModel):
     failure_threshold_excess_pct: float = 20.0
     prediction_interval: float = 0.8
     recovery_hours: int = 24
+    # proposed: Ridge regularisation strength for the baseline regression (FR-CS-01)
+    ridge_alpha: float = 1.0
+    # proposed: one pump operating cycle, the window the vibration slope is taken over
+    vibration_window_hours: int = 24
 
 
 class SurgeConfig(BaseModel):
@@ -85,6 +92,9 @@ class TrialConfig(BaseModel):
     max_trials_per_hour: int = 30
     reference_cases_k: int = 3
     prompt_version: str = "v1"
+    # Feature flag: the LLM trial arrives in Phase 6. While false the trial
+    # endpoint answers 409 and new issues stay AWAITING_TRIAL (TR-AI-04).
+    enabled: bool = False
 
 
 class LLMConfig(BaseModel):
@@ -116,6 +126,9 @@ class NetworkConfig(BaseModel):
 class APIConfig(BaseModel):
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     demo_mode_env: str = "DEMO_MODE"
+    # TR-SEC-04: requests allowed per window per caller on protected endpoints
+    rate_limit_requests_per_minute: int = 30
+    rate_limit_window_s: float = 60.0
 
 
 class EnvSettings(BaseSettings):
@@ -157,6 +170,14 @@ class AppConfig(BaseModel):
         if raw is not None:
             return raw.strip().lower() in {"1", "true", "yes", "on"}
         return self.env.demo_mode
+
+    @property
+    def trial_enabled(self) -> bool:
+        """TRIAL_ENABLED env var wins over ``trial.enabled`` in config.yaml."""
+        raw = os.getenv("TRIAL_ENABLED")
+        if raw is not None:
+            return raw.strip().lower() in {"1", "true", "yes", "on"}
+        return self.trial.enabled
 
 
 @lru_cache(maxsize=1)
