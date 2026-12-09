@@ -66,6 +66,50 @@ def create_record(
     return out
 
 
+class MaintenanceUpdate(BaseModel):
+    """Fields to correct; anything left out stays as it is."""
+
+    technician: str | None = Field(default=None, min_length=1, max_length=64)
+    condition: Literal["GOOD", "FAIR", "POOR"] | None = None
+    action_taken: (
+        Literal["INSPECTED", "CLEANED", "ADJUSTED", "REPAIRED", "REPLACED_PART"] | None
+    ) = None
+    notes: str | None = Field(default=None, max_length=2000)
+    vibration_mm_s: float | None = Field(default=None, ge=0, le=100)
+    temp_c: float | None = Field(default=None, ge=-20, le=150)
+    current_a: float | None = Field(default=None, ge=0, le=5000)
+
+
+@router.patch("/api/maintenance/{record_id}", dependencies=[Depends(maintenance_rate_limit)])
+def update_record(
+    record_id: int, body: MaintenanceUpdate, session: SessionDep, cfg: ConfigDep
+) -> dict[str, Any]:
+    """Correct a saved inspection. A measurement sent as null is cleared."""
+    changes = body.model_dump(exclude_unset=True)
+    for required in ("technician", "condition", "action_taken"):
+        if changes.get(required, "") is None:
+            changes.pop(required)  # these cannot be cleared, only changed
+    if "notes" in changes and changes["notes"] is None:
+        changes["notes"] = ""
+    row = service.update(session, record_id, changes, cfg)
+    out = service.as_dict(row)
+    HUB.publish(ISSUES, "maintenance_recorded", out)
+    return out
+
+
+@router.delete(
+    "/api/maintenance/{record_id}",
+    status_code=200,
+    dependencies=[Depends(maintenance_rate_limit)],
+)
+def delete_record(record_id: int, session: SessionDep) -> dict[str, Any]:
+    """Remove a wrong inspection entry."""
+    row = service.delete(session, record_id)
+    out = {"id": record_id, "asset_id": row.asset_id, "deleted": True}
+    HUB.publish(ISSUES, "maintenance_recorded", out)
+    return out
+
+
 @router.get("/api/assets/{asset_id}/maintenance")
 def list_for_asset(
     asset_id: str,

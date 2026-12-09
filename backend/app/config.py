@@ -93,6 +93,13 @@ class TrialConfig(BaseModel):
     min_confidence: float = 0.60
     max_range_ratio: float = 1.0
     missing_agent_confidence_cap: float = 0.5
+    # Below this many baseline-scored readings, and with no technician
+    # inspection, the evidence is too thin for an automatic decision: the trial
+    # goes to HUMAN_REVIEW whatever the Judge says.
+    min_evidence_readings: int = 24
+    # When neither the AI judge nor the cache gives a verdict, show one from
+    # fixed rules over the packet, labelled, always sent to a person.
+    rules_fallback: bool = False
     temperature: float = 0.1
     max_trials_per_hour: int = 30
     reference_cases_k: int = 3
@@ -107,6 +114,12 @@ class LLMConfig(BaseModel):
     base_url_env: str = "LLM_BASE_URL"
     api_key_env: str = "LLM_API_KEY"
     model_env: str = "LLM_MODEL"
+    # Sent as ``reasoning_effort`` to reasoning models; empty to leave it out.
+    reasoning_effort: str | None = None
+    # Provider token limit per minute; calls are paced to stay under it.
+    tokens_per_minute: int | None = None
+    # Output tokens assumed per call when estimating a request before sending it.
+    output_token_reserve: int = 800
 
 
 class LedgerConfig(BaseModel):

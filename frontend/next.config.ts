@@ -15,6 +15,9 @@ const CORE_API_URL = process.env.CORE_API_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // A trial paced under a free-tier token limit can take a minute or two;
+  // the proxy must not cut it off (default 30 s).
+  experimental: { proxyTimeout: 180_000 },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${CORE_API_URL}/api/:path*` },

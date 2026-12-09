@@ -28,6 +28,9 @@ from backend.app.trial.llm.mock import MockLLMProvider
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
 
 
+READINGS = 24
+
+
 @pytest.fixture()
 def session() -> Generator[Session, None, None]:
     engine = create_engine(
@@ -68,8 +71,9 @@ def issue(session: Session) -> Issue:
             trust_reasons=["single channel gap"],
         )
     )
-    for index in range(3):
-        ts = NOW - timedelta(hours=3 - index)
+    # One day of hourly readings: enough evidence for an automatic decision.
+    for index in range(READINGS):
+        ts = NOW - timedelta(hours=READINGS - index)
         session.add(
             ReadingSummaryModel(
                 asset_id="CH-1",

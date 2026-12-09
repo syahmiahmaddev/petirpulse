@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.api import (
     assets,
+    demo,
     ingest,
     issues,
     ledger,
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
         ledger.router,
         network.router,
         sim.router,
+        demo.router,
         ws_stream.router,
         ws_issues.router,
         ws_network.router,

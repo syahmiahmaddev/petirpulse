@@ -18,6 +18,9 @@ import { ProvenanceTag, type Theme } from "@/components/StatusBadge";
 import { t, tKey } from "@/lib/i18n";
 import type { Trial } from "@/lib/types";
 
+/** `model` of a trial whose verdict came from fixed rules because the AI failed. */
+export const RULES_FALLBACK = "rules fallback";
+
 export default function TrialResult({
   trial,
   loading,
@@ -60,8 +63,16 @@ export default function TrialResult({
               <span className="ml-auto flex gap-1.5">
                 {trial.cached ? <ProvenanceTag kind="cached" theme={theme} /> : null}
                 {trial.mock ? <ProvenanceTag kind="mock" theme={theme} /> : null}
+                {trial.model === RULES_FALLBACK ? (
+                  <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[11px] text-amber-200">
+                    {t("trial.rulesTag")}
+                  </span>
+                ) : null}
               </span>
             </div>
+            {trial.model === RULES_FALLBACK ? (
+              <p className="mt-2 text-xs text-amber-200">{t("trial.rulesNote")}</p>
+            ) : null}
             <p className="mt-2 text-sm leading-relaxed text-slate-300">{verdict.reason}</p>
             {verdict.actions.length > 0 ? (
               <div className="mt-2.5">

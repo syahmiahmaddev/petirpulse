@@ -58,6 +58,9 @@ def judge_payload(**overrides: Any) -> dict[str, Any]:
     return verdict
 
 
+READINGS = 24
+
+
 @pytest.fixture()
 def session() -> Generator[Session, None, None]:
     engine = create_engine("sqlite://", future=True)
@@ -97,8 +100,9 @@ def issue(session: Session) -> Issue:
             trust_reasons=["single channel gap"],
         )
     )
-    for index in range(3):
-        ts = NOW - timedelta(hours=3 - index)
+    # One day of hourly readings: enough evidence for an automatic decision.
+    for index in range(READINGS):
+        ts = NOW - timedelta(hours=READINGS - index)
         session.add(
             ReadingSummaryModel(
                 asset_id="CH-1",
@@ -363,6 +367,7 @@ async def test_judge_timeout_uses_matching_cached_verdict(
 async def test_judge_failure_without_cache_fails_safely(
     session: Session, issue: Issue, app_config: AppConfig, tmp_path: Path
 ) -> None:
+    app_config.trial.rules_fallback = False
     empty_cache = VerdictCache(tmp_path / "verdicts.json")
     result = await run_trial(
         session,
@@ -391,6 +396,7 @@ async def test_judge_failure_without_cache_fails_safely(
 async def test_mismatched_cached_verdict_is_not_reused(
     session: Session, issue: Issue, app_config: AppConfig, tmp_path: Path
 ) -> None:
+    app_config.trial.rules_fallback = False
     cache = cache_for(issue, session, app_config, tmp_path)
     issue.time_left_low, issue.time_left_high = 21, 30
     session.commit()
@@ -522,3 +528,48 @@ def test_additive_schema_update_adds_missing_timings_column(tmp_path: Path) -> N
 
     columns = {column["name"] for column in inspect(engine).get_columns("trials")}
     assert "timings_json" in columns
+
+
+@pytest.mark.asyncio
+async def test_thin_evidence_goes_to_human_review_without_a_work_order(
+    session: Session, issue: Issue, app_config: AppConfig
+) -> None:
+    # More readings required than the fixture holds, and no inspection: too thin.
+    app_config.trial.min_evidence_readings = READINGS + 1
+    result = await run_trial(
+        session,
+        issue,
+        provider(JUDGE=[judge_payload()]),
+        app_config,
+        now=NOW,
+        rate_limiter=fresh_limiter(app_config),
+    )
+    assert result.disposition is Disposition.HUMAN_REVIEW
+    assert result.review_flag is True
+    assert result.work_order_id is None
+    coverage = latest_trial(session, issue).packet_json["items"][-1]
+    assert coverage["section"] == "coverage"
+    assert coverage["data"]["sufficient"] is False
+
+
+@pytest.mark.asyncio
+async def test_judge_failure_falls_back_to_labelled_rules_for_a_person(
+    session: Session, issue: Issue, app_config: AppConfig, tmp_path: Path
+) -> None:
+    app_config.trial.rules_fallback = True
+    result = await run_trial(
+        session,
+        issue,
+        provider(JUDGE=[LLMProviderError("429"), LLMProviderError("429")]),
+        app_config,
+        now=NOW,
+        cache=VerdictCache(tmp_path / "verdicts.json"),
+        rate_limiter=fresh_limiter(app_config),
+    )
+    assert result.verdict is not None
+    assert result.disposition is Disposition.HUMAN_REVIEW
+    assert result.work_order_id is None
+    assert result.error is not None and result.error.startswith("rules fallback")
+    trial = latest_trial(session, issue)
+    assert trial.model == "rules fallback"
+    assert trial.verdict_json is not None

@@ -146,6 +146,8 @@ class LearningLoop:
         k = max(1, cfg.trial.reference_cases_k)
         scored: list[ReferenceCase] = []
         for feedback, work_order, case_issue in rows:
+            if (case_issue.evidence_json or {}).get("demo_seed"):
+                continue  # demo jobs never become reference cases
             features = self._case_features(feedback, case_issue)
             distance = self._distance(target, features)
             outcome = "false_alarm" if feedback.false_alarm else "confirmed"

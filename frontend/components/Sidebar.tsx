@@ -34,6 +34,7 @@ import {
 import BrandMark from "@/components/BrandMark";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import ThemeToggle from "@/components/ThemeToggle";
 import type { Channel, ConnectionStatus } from "@/lib/useLiveEvents";
 
 export interface SidebarProps {
@@ -119,7 +120,7 @@ export default function Sidebar({ assets, channels }: SidebarProps) {
     : false;
 
   return (
-    <aside className="sticky top-0 z-20 flex w-full shrink-0 flex-col border-b border-border bg-[#070b15]/85 backdrop-blur-xl lg:h-screen lg:w-64 lg:border-b-0 lg:border-r">
+    <aside className="sticky top-0 z-20 flex w-full shrink-0 flex-col border-b border-border bg-background/85 backdrop-blur-xl lg:h-screen lg:w-64 lg:border-b-0 lg:border-r">
       <div className="flex items-center justify-between px-5 py-4 lg:py-5">
         <Link href="/" className="flex items-center gap-2.5">
           <BrandMark size={30} />
@@ -127,6 +128,7 @@ export default function Sidebar({ assets, channels }: SidebarProps) {
             {t("app.name")}
           </span>
         </Link>
+        <ThemeToggle />
       </div>
 
       <nav

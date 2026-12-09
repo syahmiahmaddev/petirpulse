@@ -13,7 +13,7 @@ from pathlib import Path
 from backend.app.trial.prompts.roles import AgentRole
 
 PROMPTS_DIR = Path(__file__).resolve().parent
-SUPPORTED_VERSIONS = ("v1",)
+SUPPORTED_VERSIONS = ("v1", "v2")
 _FILENAMES: dict[AgentRole, str] = {
     "PROSECUTOR": "prosecutor.md",
     "DEFENCE": "defence.md",

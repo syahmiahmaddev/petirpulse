@@ -556,7 +556,7 @@ export default function AssetPage() {
 
               <SurgeHistory events={surgeRows} counts={surgeCounts} theme={LIGHT} />
 
-              <InspectionHistory records={inspections}>
+              <InspectionHistory records={inspections} onChanged={() => setReloadKey((key) => key + 1)}>
                 <div className="border-t border-border pt-4">
                   <p className="mb-3 text-sm font-medium text-white">{t("phone.logStandalone")}</p>
                   <InspectionForm

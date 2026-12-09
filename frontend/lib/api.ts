@@ -63,7 +63,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -259,6 +259,19 @@ export function postMaintenance(
 }
 
 /** One asset's inspection history, newest first. */
+/** Fields to correct on a saved inspection; a measurement sent as null is cleared. */
+export type MaintenanceUpdate = Partial<
+  Pick<MaintenanceRecord, "technician" | "condition" | "action_taken" | "notes" | "vibration_mm_s" | "temp_c" | "current_a">
+>;
+
+export function patchMaintenance(recordId: number, body: MaintenanceUpdate): Promise<MaintenanceRecord> {
+  return request<MaintenanceRecord>(`/api/maintenance/${recordId}`, { method: "PATCH", body });
+}
+
+export function deleteMaintenance(recordId: number): Promise<{ id: number; deleted: true }> {
+  return request<{ id: number; deleted: true }>(`/api/maintenance/${recordId}`, { method: "DELETE" });
+}
+
 export function getMaintenance(
   assetId: string,
   signal?: AbortSignal,
@@ -327,6 +340,18 @@ export function postSimLink(body: SimLinkRequest): Promise<SimLinkRequest> {
 
 export function postSimRepair(body: SimRepairRequest): Promise<SimRepairResponse> {
   return request<SimRepairResponse>("/api/sim/repair", { method: "POST", body });
+}
+
+/** `POST /api/demo/technician-seed` (DEMO_MODE): labelled demo jobs for the phone. */
+export interface DemoSeedResult {
+  work_orders_created: number[];
+  inspections_created: number;
+  already_seeded: string[];
+  demo: true;
+}
+
+export function postDemoTechnicianSeed(): Promise<DemoSeedResult> {
+  return request<DemoSeedResult>("/api/demo/technician-seed", { method: "POST" });
 }
 
 export function postSimReset(): Promise<SimState> {

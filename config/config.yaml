@@ -63,12 +63,14 @@ trial:
   per_call_timeout_s: 20
   retries_per_call: 1
   min_confidence: 0.60
+  rules_fallback: true                 # AI and cache both failed -> labelled rules verdict, HUMAN_REVIEW
+  min_evidence_readings: 24            # proposed: one day of hourly readings; fewer -> HUMAN_REVIEW
   max_range_ratio: 1.0                 # proposed: (high-low)/midpoint above this adds review flag
   missing_agent_confidence_cap: 0.5    # proposed
   temperature: 0.1
   max_trials_per_hour: 30
   reference_cases_k: 3
-  prompt_version: "v1"
+  prompt_version: "v2"
   enabled: true                   # feature flag TRIAL_ENABLED; the trial arrives in Phase 6
 
 llm:
@@ -76,6 +78,9 @@ llm:
   base_url_env: LLM_BASE_URL
   api_key_env: LLM_API_KEY
   model_env: LLM_MODEL
+  reasoning_effort: low                # gpt-oss on Groq: fewer output tokens
+  tokens_per_minute: 7500              # Groq free tier allows 8000 TPM; calls are paced under it (null = no pacing)
+  output_token_reserve: 800            # output tokens assumed per call when pacing
   # OPEN ITEM: provider and model (SRS open item 3)
 
 ledger:

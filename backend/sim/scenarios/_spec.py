@@ -47,6 +47,11 @@ class SurgeSpec:
     duration_us: float = 80.0
     energy_j: float = 300.0
     start_cmd: bool = False
+    # A lightning surge needs the strike that caused it, or the edge has nothing
+    # to correlate it with and calls it UNKNOWN (no dose). ``None`` means "use
+    # the simulator default"; a motor start (start_cmd) never gets a strike.
+    strike: bool = True
+    strike_distance_km: float | None = None
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,12 @@ def parse_scenario(data: dict[str, Any], name: str) -> ScenarioSpec:
             duration_us=_as_float(item.get("duration_us"), 80.0),
             energy_j=_as_float(item.get("energy_j"), 300.0),
             start_cmd=bool(item.get("start_cmd", False)),
+            strike=bool(item.get("strike", not bool(item.get("start_cmd", False)))),
+            strike_distance_km=(
+                None
+                if item.get("strike_distance_km") is None
+                else _as_float(item.get("strike_distance_km"), 0.0)
+            ),
         )
         for item in (data.get("surges") or [])
     )

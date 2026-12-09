@@ -15,6 +15,7 @@ import BrandMark from "@/components/BrandMark";
 import StrikeTrace from "@/components/landing/StrikeTrace";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { t, type MessageKey } from "@/lib/i18n";
+import ThemeToggle from "@/components/ThemeToggle";
 
 /**
  * Overview page: what PetirPulse is, how the four processes fit together, and
@@ -68,7 +69,7 @@ export default function LandingPage() {
   return (
     <div className="relative">
       {/* Top bar */}
-      <header className="sticky top-0 z-30 border-b border-border/60 bg-[#05070d]/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1200px] items-center gap-6 px-5 py-3.5 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5">
             <BrandMark size={28} />
@@ -87,9 +88,10 @@ export default function LandingPage() {
               {t("landing.nav.tour")}
             </a>
           </nav>
+          <ThemeToggle className="ml-auto md:ml-0" />
           <Link
             href="/dashboard"
-            className="ml-auto rounded-lg border border-volt/40 bg-volt/10 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-volt/20 md:ml-0"
+            className="rounded-lg border border-volt/40 bg-volt/10 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-volt/20 md:ml-0"
           >
             {t("landing.nav.open")}
           </Link>
@@ -160,7 +162,7 @@ export default function LandingPage() {
                 return (
                   <li key={step.title} className="relative md:pr-8">
                     <div className="flex items-center gap-3">
-                      <span className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-volt/40 bg-[#0b111e] text-volt">
+                      <span className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-volt/40 bg-card text-volt">
                         <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
                       </span>
                       <span className="text-sm tabular-nums text-slate-500">{index + 1}</span>

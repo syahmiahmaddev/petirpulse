@@ -88,6 +88,19 @@ html {
 }
 
 /* Entrance: content is visible without JavaScript; this only lifts it in. */
+/* One lightning flash over the storm simulator when the storm arrives. */
+@keyframes pp-lightning {
+  0%, 100% { opacity: 0; }
+  6% { opacity: 0.55; }
+  10% { opacity: 0.08; }
+  16% { opacity: 0.4; }
+  30% { opacity: 0; }
+}
+.pp-lightning {
+  background: radial-gradient(ellipse at 70% 0%, rgba(238, 241, 255, 0.9), rgba(124, 140, 255, 0.15) 60%, transparent);
+  animation: pp-lightning 1.6s ease-out both;
+}
+
 @keyframes pp-rise {
   from {
     opacity: 0;
@@ -141,6 +154,69 @@ body {
     linear-gradient(90deg, rgb(124 140 255 / 0.05) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse at 50% 0%, black 20%, transparent 75%);
+}
+
+/*
+ * Light mode (html.light), switched by ThemeToggle.
+ *
+ * Screens are written against the dark theme with plain palette classes
+ * (text-white, text-slate-400, bg-white/5, amber-200 text...). Rather than
+ * touch every screen, light mode re-points those palette variables: "white"
+ * becomes ink, the light slate steps become dark ones, and the pale status
+ * text colours become their deep counterparts, so contrast holds both ways.
+ * Health colours keep their hue: red still means a health problem.
+ */
+html.light {
+  --background: #f5f6fb;
+  --foreground: #0d1226;
+  --card: rgb(255 255 255 / 0.86);
+  --card-foreground: #0d1226;
+  --muted: rgb(13 18 38 / 0.04);
+  --muted-foreground: #586079;
+  --border: rgb(60 72 140 / 0.18);
+  --input: rgb(60 72 140 / 0.24);
+  --volt: #5161f0;
+  --trace: #0284c7;
+  --flash: #1e1b4b;
+  --line: #dde2f0;
+
+  --color-white: #0d1226;
+  --color-black: #ffffff;
+  --color-slate-50: #0d1226;
+  --color-slate-100: #111831;
+  --color-slate-200: #1f2740;
+  --color-slate-300: #333c58;
+  --color-slate-400: #4c5572;
+  --color-slate-500: #646d88;
+  --color-slate-800: #e4e8f3;
+  --color-amber-50: #5f2a04;
+  --color-amber-100: #6b3006;
+  --color-amber-200: #8a4107;
+  --color-amber-300: #a14e06;
+  --color-emerald-200: #05603f;
+  --color-emerald-300: #047450;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+
+  color-scheme: light;
+}
+
+html.light .storm-backdrop {
+  background:
+    radial-gradient(60rem 30rem at 70% -10%, rgb(81 97 240 / 0.1), transparent 60%),
+    radial-gradient(40rem 24rem at 0% 0%, rgb(2 132 199 / 0.06), transparent 60%),
+    var(--background);
+}
+
+/* Buttons that sit on the accent colours keep light text on a dark fill. */
+html.light .bg-flash {
+  color: #ffffff;
+}
+
+html.light select option {
+  background: #ffffff;
 }
 
 /* Glass panel used where a component draws its own container. */

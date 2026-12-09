@@ -1,0 +1,19 @@
+# The "Simulate a thunderstorm" demo: a storm with several lightning surges
+# that damages CH-1 and PU-1. The damage shows days later as drift and rising
+# vibration, which the edge raises as issues and SIDANG MESIN tries.
+title: Thunderstorm that damages the plant
+covers: [FR-SG-03, FR-SG-09, FR-STM-01, FR-CS-05, FR-TR-01, AT-05, AT-06]
+start_offset_hours: 16
+surges:
+  - {asset: CH-1, start_offset_hours: 0.5, peak_v: 3600.0, rise_us: 4.0, duration_us: 85.0, energy_j: 460.0}
+  - {asset: SB-1, start_offset_hours: 0.6, peak_v: 3400.0, rise_us: 4.0, duration_us: 60.0, energy_j: 420.0}
+  - {asset: PU-1, start_offset_hours: 0.7, peak_v: 2900.0, rise_us: 6.0, duration_us: 70.0, energy_j: 330.0}
+  - {asset: CH-1, start_offset_hours: 1.4, peak_v: 3100.0, rise_us: 5.0, duration_us: 90.0, energy_j: 380.0}
+  - {asset: SB-1, start_offset_hours: 2.2, peak_v: 3600.0, rise_us: 3.5, duration_us: 65.0, energy_j: 455.0}
+faults:
+  - {kind: chiller_fouling, asset: CH-1, signal: power_kw, start_offset_hours: 6.0, duration_hours: 336.0, params: {peak_excess_pct: 28.0}}
+  - {kind: drive_degradation, asset: PU-1, signal: vibration_mm_s, start_offset_hours: 6.0, duration_hours: 336.0, params: {delay_hours: 6.0, peak_vibration: 6.5}}
+ground_truth:
+  - {asset: CH-1, true_cause: LIGHTNING_DAMAGE, notes: "storm damage, shows as excess power days later"}
+  - {asset: PU-1, true_cause: LIGHTNING_DAMAGE, notes: "storm damage, shows as rising vibration"}
+  - {asset: SB-1, true_cause: NORMAL_LOAD, notes: "surges absorbed by the SPD, no machine damage"}

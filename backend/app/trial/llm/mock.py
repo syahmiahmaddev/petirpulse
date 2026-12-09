@@ -11,6 +11,7 @@ import copy
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from backend.app.trial.llm import mock_reasoning
 from backend.app.trial.llm.base import LLMProviderError, LLMUsage
 
 _ROLE_MARKERS = {
@@ -82,7 +83,12 @@ class MockLLMProvider:
         responses: Mapping[str, Sequence[Mapping[str, Any] | Exception]] | None = None,
         model: str = "mock-v1",
         default_evidence_id: str = "E1",
+        evidence_aware: bool = False,
     ) -> None:
+        # evidence_aware: answer from the packet in the prompt (mock_reasoning)
+        # instead of the canned defaults. The app's offline mode turns it on;
+        # unit tests keep the canned answers.
+        self.evidence_aware = evidence_aware
         self.model = model
         self.name = "mock"
         self._responses = {role: list(script) for role, script in (responses or {}).items()}
@@ -106,7 +112,13 @@ class MockLLMProvider:
                 raise LLMProviderError("mock response is not valid JSON")
             payload = copy.deepcopy(dict(item))
         else:
-            payload = self._default_response(role)
+            payload = None
+            if self.evidence_aware:
+                packet = mock_reasoning.packet_from_prompt(user)
+                if packet is not None:
+                    payload = mock_reasoning.answer(role, packet)
+            if payload is None:
+                payload = self._default_response(role)
 
         usage = LLMUsage(
             model=self.model,

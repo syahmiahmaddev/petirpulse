@@ -129,9 +129,26 @@ def test_packet_sections_and_sequential_ids(session: Session, issue: Issue) -> N
         "history",
         "inspections",
         "references",
+        "coverage",
     ]
-    assert [item.id for item in packet.items] == [f"E{i}" for i in range(1, 11)]
-    assert packet.item_ids() == {f"E{i}" for i in range(1, 11)}
+    assert [item.id for item in packet.items] == [f"E{i}" for i in range(1, 12)]
+    assert packet.item_ids() == {f"E{i}" for i in range(1, 12)}
+
+
+def test_every_item_names_its_source(session: Session, issue: Issue) -> None:
+    packet = build_packet(issue, session, load_config(), now=NOW)
+    sources = {item.section: item.source for item in packet.items}
+    assert sources["inspections"] == "technician_reported"
+    assert sources["residuals"] == "sensor_automatic"
+    assert sources["sensor_health"] == "sensor_doctor"
+    assert all(item.source for item in packet.items)
+
+
+def test_coverage_lists_what_is_missing(session: Session, issue: Issue) -> None:
+    packet = build_packet(issue, session, load_config(), now=NOW)
+    coverage = next(item for item in packet.items if item.section == "coverage").data
+    assert set(coverage) >= {"sufficient", "available", "missing", "assumptions"}
+    assert "No technician inspection on record for this asset" in coverage["missing"]
 
 
 def test_packet_copies_time_left_and_window(session: Session, issue: Issue) -> None:
@@ -146,7 +163,8 @@ def test_packet_contains_operational_evidence_only(session: Session, issue: Issu
     dumped = json.dumps(packet.as_json()).lower()
     for forbidden in ("ground_truth", "true_cause", "scenario", "tenant"):
         assert forbidden not in dumped
-    assert packet.items[-1].data["cases"] == []
+    references = next(item for item in packet.items if item.section == "references")
+    assert references.data["cases"] == []
 
     residuals = next(item for item in packet.items if item.section == "residuals")
     assert residuals.data["summary"]["mean"] == 2.0

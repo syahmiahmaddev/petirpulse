@@ -17,6 +17,8 @@ Nothing here writes ground truth: that happens in ``backend.sim.main`` through
 from __future__ import annotations
 
 import json
+import math
+import threading
 from collections import deque
 from datetime import datetime, timedelta
 from typing import Any
@@ -84,6 +86,11 @@ class SimEngine:
         if backlog is None:
             backlog = max(4096, self.generator.n * MESSAGES_PER_TICK_BOUND)
         self._backlog: deque[tuple[int, dict[str, Any]]] = deque(maxlen=backlog)
+        # The clock endpoints advance the engine on a worker thread while the
+        # stream reads the backlog on the event loop. Iterating a deque that
+        # another thread is extending raises RuntimeError, which used to close the
+        # stream silently and make the edge skip every tick it had not read yet.
+        self._backlog_lock = threading.Lock()
         self._last_tick: int = -1
         self._record_ground_truth = ground_truth_recorder
 
@@ -106,6 +113,7 @@ class SimEngine:
         self._surges_by_tick = self._group_by_tick(self.generator.surges)
         self._strikes_by_tick = self._group_strikes()
         self._extra_surges_by_tick: dict[int, list[SurgeRecord]] = {}
+        self._extra_strikes_by_tick: dict[int, list[StrikeRecord]] = {}
 
     # -- catalogues ----------------------------------------------------------
 
@@ -138,6 +146,7 @@ class SimEngine:
         self.hot_afternoon = None
         self.link_state = {node: "UP" for node in self.config.network_nodes}
         self._extra_surges_by_tick = {}
+        self._extra_strikes_by_tick = {}
 
         anchor = scenario_anchor(spec, now)
         for fault in spec.faults:
@@ -156,7 +165,7 @@ class SimEngine:
             )
             self.faults.append(window)
 
-        for surge in spec.surges:
+        for index, surge in enumerate(spec.surges):
             start = anchor + timedelta(hours=surge.start_offset_hours)
             record = SurgeRecord(
                 event_id=f"SRG-SCN-{surge.asset_id}-{start.strftime('%Y%m%dT%H%M')}",
@@ -171,6 +180,11 @@ class SimEngine:
             )
             self.extra_surges.append(record)
             self._extra_surges_by_tick.setdefault(self._tick_of(start), []).append(record)
+            if surge.strike and not surge.start_cmd:
+                strike = self._scenario_strike(
+                    index, surge.asset_id, start, surge.strike_distance_km
+                )
+                self._extra_strikes_by_tick.setdefault(self._tick_of(strike.ts), []).append(strike)
 
         for node, state in spec.link.items():
             self.link_state[node] = state
@@ -231,6 +245,34 @@ class SimEngine:
             raise ValueError(state)
         self.link_state[node_id] = state
 
+    def scenario_storms(self) -> list[tuple[datetime, datetime]]:
+        """The active scenario's storm window, from its first to its last strike."""
+        strikes = [strike for tick in self._extra_strikes_by_tick.values() for strike in tick]
+        if not strikes:
+            return []
+        return [(min(s.ts for s in strikes), max(s.ts for s in strikes))]
+
+    def _scenario_strike(
+        self, index: int, asset_id: str, surge_ts: datetime, distance_km: float | None
+    ) -> StrikeRecord:
+        """The strike behind a scenario's lightning surge, just before it.
+
+        Placed at a fixed bearing per surge so a replay is identical (FR-SIM-06).
+        """
+        distance = float(
+            SIM_DEFAULTS["scenario_strike_distance_km"] if distance_km is None else distance_km
+        )
+        angle = (index * 2.399963) % (2 * math.pi)  # golden angle: spread, deterministic
+        ts = surge_ts - timedelta(seconds=float(SIM_DEFAULTS["scenario_strike_lead_s"]))
+        return StrikeRecord(
+            strike_id=f"STK-SCN-{asset_id}-{surge_ts.strftime('%Y%m%dT%H%M%S')}",
+            ts=ts,
+            lat=round(float(SIM_DEFAULTS["building_lat"]) + distance * math.cos(angle) / 111.0, 5),
+            lon=round(float(SIM_DEFAULTS["building_lon"]) + distance * math.sin(angle) / 111.0, 5),
+            strength_ka=float(SIM_DEFAULTS["scenario_strike_strength_ka"]),
+            distance_km=round(distance, 3),
+        )
+
     def reset(self) -> None:
         self.scenario = None
         self.faults = []
@@ -238,10 +280,12 @@ class SimEngine:
         self.hot_afternoon = None
         self.link_state = {node: "UP" for node in self.config.network_nodes}
         self._extra_surges_by_tick = {}
+        self._extra_strikes_by_tick = {}
         self.repairs = []
         self.started_at = None
         self.clock.reset(start_ts=self.generator.start_ts)
-        self._backlog.clear()
+        with self._backlog_lock:
+            self._backlog.clear()
         self._last_tick = -1
         self.raw_bytes = 0
         self.cloud_bytes = 0
@@ -390,7 +434,9 @@ class SimEngine:
             )
             messages.append({"kind": "NodeHeartbeat", "payload": heartbeat.model_dump(mode="json")})
 
-        for strike in self._strikes_by_tick.get(index, []):
+        for strike in self._strikes_by_tick.get(index, []) + self._extra_strikes_by_tick.get(
+            index, []
+        ):
             messages.append(
                 {
                     "kind": "Strike",
@@ -484,18 +530,30 @@ class SimEngine:
             self._last_tick += 1
             messages = self.generate_tick(self._last_tick)
             self._count_bytes(messages)
-            self._backlog.extend((self._last_tick, message) for message in messages)
+            with self._backlog_lock:
+                self._backlog.extend((self._last_tick, message) for message in messages)
             produced.append((self._last_tick, messages))
         return produced
 
     def pending(self, since_tick: int) -> list[dict[str, Any]]:
         """Backlog for a client that is catching up (FR-SIM-07 pause/play)."""
-        return [message for index, message in self._backlog if index > since_tick]
+        return [message for _, message in self.pending_ticks(since_tick)]
+
+    def pending_ticks(self, since_tick: int) -> list[tuple[int, dict[str, Any]]]:
+        """Like ``pending`` but with each message's tick, read from one snapshot.
+
+        A client must move its cursor to the last tick it actually sent, not to
+        ``buffered_tick`` read later: ticks added in between would be skipped.
+        """
+        with self._backlog_lock:
+            snapshot = list(self._backlog)
+        return [(index, message) for index, message in snapshot if index > since_tick]
 
     @property
     def buffered_tick(self) -> int:
         """Latest tick index present in the backlog (``-1`` when empty)."""
-        return self._backlog[-1][0] if self._backlog else -1
+        with self._backlog_lock:
+            return self._backlog[-1][0] if self._backlog else -1
 
     # -- state ---------------------------------------------------------------
 

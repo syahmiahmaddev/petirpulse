@@ -58,6 +58,8 @@ class Witness(BaseModel):
     trust: Literal["TRUSTED", "SUSPECT", "UNTRUSTED"]
     reasons: list[str]
     evidence_ids: list[str]
+    # Data the case needs that the packet does not hold, or holds unreliably.
+    missing: list[str] = Field(default_factory=list)
 
 
 class Verdict(BaseModel):
@@ -67,11 +69,13 @@ class Verdict(BaseModel):
 
     cause: Cause
     confidence: float = Field(ge=0, le=1)
-    priority: Literal["HIGH", "MEDIUM", "LOW"]
+    priority: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
     reason: str
     actions: list[str]
     time_left_days: tuple[int, int] | None = None
     needs_human_confirmation: bool
+    # Further inspection or information that would settle the case.
+    missing_evidence: list[str] = Field(default_factory=list)
 
 
 class AgentFailure(BaseModel):
