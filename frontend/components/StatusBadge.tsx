@@ -89,11 +89,11 @@ export default function StatusBadge({
     );
   }
 
-  const padding = size === "md" ? "px-2.5 py-1 text-xs" : "px-2 py-0.5 text-[11px]";
+  const padding = size === "md" ? "px-2.5 py-1 text-sm" : "px-2 py-0.5 text-xs";
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold uppercase tracking-wider ${padding} ${style.chip}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-medium ${padding} ${style.chip}`}
       title={title}
     >
       <span aria-hidden="true" className={`font-bold leading-none ${style.icon}`}>
@@ -171,7 +171,7 @@ export function ProvenanceTag({
 
   if (theme === "light") {
     return (
-      <Badge variant="neutral" className="px-2 py-0.5 text-[10px] uppercase tracking-widest">
+      <Badge variant="neutral" className="px-2 py-0.5 text-[11px]">
         {label}
       </Badge>
     );
@@ -184,7 +184,7 @@ export function ProvenanceTag({
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest ${tone}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${tone}`}
     >
       {label}
     </span>

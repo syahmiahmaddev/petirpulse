@@ -53,7 +53,7 @@ const STATUS_STYLE: Record<Status, StatusStyle> = {
   OK: {
     icon: "✓",
     textDark: "text-emerald-300",
-    textLight: "text-emerald-700",
+    textLight: "text-emerald-300",
     fill: "bg-emerald-500",
     iconColor: "text-emerald-400",
     label: "status.ok",
@@ -62,7 +62,7 @@ const STATUS_STYLE: Record<Status, StatusStyle> = {
   Warning: {
     icon: "!",
     textDark: "text-amber-300",
-    textLight: "text-amber-700",
+    textLight: "text-amber-300",
     fill: "bg-amber-500",
     iconColor: "text-amber-400",
     label: "status.warning",
@@ -71,7 +71,7 @@ const STATUS_STYLE: Record<Status, StatusStyle> = {
   Critical: {
     icon: "▲",
     textDark: "text-rose-300",
-    textLight: "text-rose-700",
+    textLight: "text-rose-300",
     fill: "bg-rose-500",
     iconColor: "text-rose-400",
     label: "status.critical",
@@ -140,13 +140,16 @@ export default function SpdLifeBar({
           role="img"
           aria-label={`${spdId} ${pct.toFixed(0)} percent of capacity used; warning at ${warning.toFixed(0)} percent, critical at ${critical.toFixed(0)} percent`}
         >
-          <div className={`h-full rounded-full ${style.fill}`} style={{ width: `${width}%` }} />
+          <div
+            className={`h-full rounded-full ${style.fill} transition-[width] duration-700 ease-out`}
+            style={{ width: `${width}%` }}
+          />
         </div>
         <ThresholdMark at={warning} label={t("status.warning")} tone="bg-amber-500" />
         <ThresholdMark at={critical} label={t("status.critical")} tone="bg-rose-500" />
       </div>
 
-      <div className="mt-4 flex justify-between text-[11px] uppercase tracking-wide text-muted-foreground">
+      <div className="mt-4 flex justify-between text-xs text-muted-foreground">
         <span>0%</span>
         <span>{t("spd.warningAt", { pct: warning.toFixed(0) })}</span>
         <span>{t("spd.criticalAt", { pct: critical.toFixed(0) })}</span>
@@ -170,7 +173,7 @@ export default function SpdLifeBar({
 
   return (
     <section
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"
+      className="panel p-4"
       aria-label={t("spd.remainingLife", { spdId })}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-3">

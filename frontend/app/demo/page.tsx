@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import AppShell, { PageHeader } from "@/components/AppShell";
 import { API_URL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { ClockPanel, FaultPanel, LinkPanel, ScenarioPanel } from "./DemoControls";
@@ -8,9 +9,9 @@ import { StormPanel } from "./StormPanel";
 /**
  * Demo control panel (FR-UI-06, FR-SIM-08).
  *
- * Deliberately unlinked: it is not in the nav, not in a sitemap, and carries
- * `robots: noindex`. A demo tool that anybody can stumble into and fast-forward
- * the clock with is a liability, so it is reachable only by typing the URL.
+ * Listed in the sidebar's "Demo" group so a presenter reaches it in one click,
+ * but kept out of search with `robots: noindex`. The real guard is server-side:
+ * the core API refuses every `/api/sim/*` write unless DEMO_MODE is on.
  *
  * Every write goes through `/api/sim/*`, which the core API refuses with 403
  * unless DEMO_MODE is on (TR-SEC-05) and rate-limits to 30 requests a minute
@@ -25,32 +26,36 @@ export const metadata: Metadata = {
 
 export default function DemoPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-6 px-6 py-10">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-white">{t("demo.title")}</h1>
-          <span className="rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-widest text-amber-200">
-            {t("label.simulated")}
-          </span>
-        </div>
-        <p className="max-w-3xl text-sm text-slate-400">{t("demo.subtitle")}</p>
-        <p className="max-w-3xl text-xs text-slate-500">{t("demo.simTagHint")}</p>
-        <p className="text-xs text-slate-500">
-          API <span className="font-mono text-slate-400">{API_URL}</span> ·{" "}
-          <a
-            href={`${API_URL}/docs`}
-            className="text-amber-300 underline underline-offset-2 hover:text-amber-200"
-          >
-            {t("demo.openCoreApi")}
-          </a>
-        </p>
-      </header>
+    <AppShell>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title={t("demo.title")}
+          description={t("demo.subtitle")}
+          aside={
+            <>
+              <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-xs font-medium text-amber-200">
+                {t("label.simulated")}
+              </span>
+              <a
+                href={`${API_URL}/docs`}
+                className="rounded-full border border-border px-2.5 py-0.5 text-xs text-slate-300 transition-colors hover:border-volt/40 hover:text-white"
+              >
+                {t("demo.openCoreApi")}
+              </a>
+            </>
+          }
+        >
+          <p className="max-w-3xl text-xs text-slate-500">{t("demo.simTagHint")}</p>
+        </PageHeader>
 
-      <ClockPanel />
-      <ScenarioPanel />
-      <FaultPanel />
-      <LinkPanel />
-      <StormPanel />
-    </main>
+        <ClockPanel />
+        <ScenarioPanel />
+        <div className="grid gap-6 xl:grid-cols-2">
+          <FaultPanel />
+          <LinkPanel />
+        </div>
+        <StormPanel />
+      </div>
+    </AppShell>
   );
 }

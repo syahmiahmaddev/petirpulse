@@ -9,6 +9,8 @@
  * never imply otherwise (feature-honesty rule).
  */
 
+import { CloudLightning, ShieldCheck } from "lucide-react";
+
 export interface StormBannerProps {
   /** Minutes until the storm starts; negative means it has already begun. */
   minutesUntil: number;
@@ -28,30 +30,46 @@ export default function StormBanner({ minutesUntil, actions, simulated }: StormB
 
   return (
     <section
-      className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4"
+      className="relative overflow-hidden rounded-[var(--radius)] border border-amber-400/30 bg-[linear-gradient(110deg,rgb(251_191_36/0.14),rgb(251_191_36/0.04)_45%,rgb(13_19_34/0.7))] p-5 backdrop-blur-md"
       role="status"
       aria-live="polite"
       aria-label="Storm forecast and precautions"
     >
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="text-lg leading-none text-amber-300">
-          ⛈
+      {active ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 animate-pulse bg-amber-300/[0.04]"
+        />
+      ) : null}
+      <div className="relative flex items-start gap-4">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-amber-400/30"
+        >
+          <CloudLightning className="h-5 w-5 text-amber-300" strokeWidth={1.75} />
         </span>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-amber-100">{headline(minutesUntil)}</h3>
-            <span className="rounded-full border border-slate-500/60 bg-slate-800/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+            <h3 className="text-lg font-semibold tracking-tight text-amber-50">
+              {headline(minutesUntil)}
+            </h3>
+            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-slate-300">
               Simulated forecast{simulated ? "" : " unavailable"}
             </span>
           </div>
 
           {actions.length > 0 ? (
-            <ul className="mt-3 space-y-1.5">
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {actions.map((action) => (
-                <li key={action} className="flex items-start gap-2 text-sm text-amber-50">
-                  <span aria-hidden="true" className="text-amber-300">
-                    →
-                  </span>
+                <li
+                  key={action}
+                  className="flex items-start gap-2 rounded-lg border border-amber-400/15 bg-black/20 px-3 py-2 text-sm text-amber-50"
+                >
+                  <ShieldCheck
+                    aria-hidden="true"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+                    strokeWidth={1.75}
+                  />
                   <span>{action}</span>
                 </li>
               ))}

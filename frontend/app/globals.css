@@ -1,32 +1,47 @@
 @import "tailwindcss";
 
 /*
- * shadcn/ui theme tokens, light only.
+ * PetirPulse "night storm" theme.
  *
- * The dashboard is the only light surface: `/demo` and `/dev/components` set
- * their own dark backgrounds with explicit slate utilities, so adding these
- * variables does not change them.
+ * One dark surface for every page: landing, dashboard, asset, demo console and
+ * component preview. The shadcn tokens below drive Card, Badge, Table and Input,
+ * so every component that uses them picks up the theme without its own colours.
  *
- * Values are oklch so the neutrals carry a slight cool cast rather than being
- * pure grey, and the near-blacks are never #000.
+ * Palette
+ *   ink      #05070D  page background, a blue-black rather than a grey-black
+ *   panel    #0B111E  card surface (used at partial opacity over the backdrop)
+ *   line     #1B2540  hairlines and borders
+ *   volt     #7C8CFF  brand accent: electric indigo, the colour of an arc
+ *   trace    #38BDF8  data accent: power traces and chart lines
+ *   flash    #EEF1FF  the white of a strike, used for the hero bolt only
+ *
+ * Health keeps its own colours (emerald / amber / rose) and nothing decorative
+ * borrows them, so a red mark on any screen always means a health problem.
  */
 :root {
-  --radius: 0.875rem;
+  --radius: 1rem;
 
-  --background: oklch(0.968 0.003 247);
-  --foreground: oklch(0.21 0.03 264);
+  --background: #05070d;
+  --foreground: #e6e9f5;
 
-  --card: oklch(0.997 0.001 247);
-  --card-foreground: oklch(0.21 0.03 264);
+  --card: rgb(13 19 34 / 0.72);
+  --card-foreground: #e6e9f5;
 
-  --muted: oklch(0.968 0.003 247);
-  --muted-foreground: oklch(0.52 0.022 258);
+  --muted: rgb(255 255 255 / 0.04);
+  --muted-foreground: #8a93ad;
 
-  --border: oklch(0.918 0.008 255);
-  --input: oklch(0.918 0.008 255);
+  --border: rgb(124 140 255 / 0.14);
+  --input: rgb(124 140 255 / 0.2);
 
-  --primary: oklch(0.55 0.21 262);
-  --primary-foreground: oklch(0.99 0.002 247);
+  --primary: #7c8cff;
+  --primary-foreground: #05070d;
+
+  --volt: #7c8cff;
+  --trace: #38bdf8;
+  --flash: #eef1ff;
+  --line: #1b2540;
+
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -40,15 +55,109 @@
   --color-input: var(--input);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-volt: var(--volt);
+  --color-trace: var(--trace);
+  --color-flash: var(--flash);
+  --color-line: var(--line);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 6px);
 
-  /*
-   * The humanist body face. `--font-sans` is what Tailwind's `font-sans`
-   * resolves to, so every unstyled surface picks it up.
-   */
-  --font-sans: var(--font-nunito-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --animate-pulse-dot: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 currentColor;
+    opacity: 1;
+  }
+  50% {
+    box-shadow: 0 0 0 4px transparent;
+    opacity: 0.6;
+  }
+}
+
+html {
+  background: var(--background);
+}
+
+/* Entrance: content is visible without JavaScript; this only lifts it in. */
+@keyframes pp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pp-rise {
+  animation: pp-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+body {
+  font-feature-settings: "ss01", "cv11";
+}
+
+/*
+ * The storm backdrop: a faint plan-room grid and a cold glow from the top, as if
+ * the sky over the building were lit. Fixed so it does not scroll with content.
+ */
+.storm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 30rem at 70% -10%, rgb(124 140 255 / 0.16), transparent 60%),
+    radial-gradient(40rem 24rem at 0% 0%, rgb(56 189 248 / 0.08), transparent 60%),
+    var(--background);
+}
+
+.storm-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(124 140 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(124 140 255 / 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 20%, transparent 75%);
+}
+
+/* Glass panel used where a component draws its own container. */
+.panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: var(--radius);
+  backdrop-filter: blur(12px);
+}
+
+/* Keyboard focus is always visible, on every interactive element. */
+:where(a, button, select, input, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+select option {
+  background: #0b111e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

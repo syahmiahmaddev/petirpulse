@@ -21,11 +21,13 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 
 import ActualVsExpectedChart from "@/components/ActualVsExpectedChart";
 import DoseMeter from "@/components/DoseMeter";
 import SensorHealthList from "@/components/SensorHealthList";
-import Sidebar from "@/components/Sidebar";
+import AppShell from "@/components/AppShell";
+import { Stagger, StaggerItem } from "@/components/motion";
 import SpdLifeBar from "@/components/SpdLifeBar";
 import StatusBadge, {
   IssueStatusBadge,
@@ -265,45 +267,44 @@ export default function AssetPage() {
   }, [surgeRows]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f5f6f8] text-slate-900 lg:flex-row">
-      <Sidebar
-        assets={(allAssets?.assets ?? []).map((entry) => entry.id)}
-        channels={{
-          stream: live.stream.status,
-          issues: live.issues.status,
-          network: live.network.status,
-        }}
-      />
-
-      <main className="min-w-0 flex-1 px-6 py-8 lg:px-10">
+    <AppShell
+      assets={(allAssets?.assets ?? []).map((entry) => entry.id)}
+      channels={{
+        stream: live.stream.status,
+        issues: live.issues.status,
+        network: live.network.status,
+      }}
+    >
         <Link
-          href="/"
-          className="w-fit text-sm text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline"
+          href="/dashboard"
+          className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-white"
         >
-          ← {t("asset.back")}
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+          {t("asset.back")}
         </Link>
 
         {notFound ? (
-          <p role="alert" className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <p role="alert" className="mt-6 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
             {t("asset.notFound", { asset: assetId })}
           </p>
         ) : loading && asset === null ? (
-          <p className="mt-6 text-sm text-slate-500">{t("common.loading")}</p>
+          <p className="mt-6 text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : (
-          <>
-            <header className="mt-4">
+          <Stagger>
+            <StaggerItem>
+            <header className="mt-5">
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="font-mono text-2xl font-semibold tracking-tight text-slate-900">
+                <h1 className="font-mono text-[32px] font-semibold tracking-tight text-white">
                   {assetId}
                 </h1>
                 {asset ? <SpdStatusBadge status={asset.spd_status} theme={LIGHT} /> : null}
                 {asset?.type ? (
-                  <span className="text-sm uppercase tracking-wider text-slate-500">
+                  <span className="rounded-md border border-border bg-white/[0.03] px-2 py-0.5 text-sm capitalize text-slate-300">
                     {asset.type}
                   </span>
                 ) : null}
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
                 {asset?.rated_kw != null ? (
                   <span>{t("asset.rated", { kw: asset.rated_kw })}</span>
                 ) : null}
@@ -314,20 +315,21 @@ export default function AssetPage() {
                   <span>{t("asset.age", { years: asset.age_years })}</span>
                 ) : null}
               </div>
-              <p className="mt-1 text-xs text-slate-500">{t("app.simulatedNotice")}</p>
+              <p className="mt-1.5 text-xs text-slate-500">{t("app.simulatedNotice")}</p>
             </header>
+            </StaggerItem>
 
             {error !== null ? (
               <p
                 role="alert"
-                className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+                className="mt-6 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
               >
                 {error}
               </p>
             ) : null}
 
             {/* Two columns: issues and work orders left, sensor channels right. */}
-            <div className="mt-6 grid gap-4 lg:grid-cols-2">
+            <StaggerItem delay={60} className="mt-8 grid gap-4 lg:grid-cols-2">
               <div className="space-y-4">
                 <Card>
                   <CardHeader>
@@ -403,28 +405,9 @@ export default function AssetPage() {
                     )}
                   </CardContent>
                 </Card>
-              </div>
 
-              <SensorHealthList
-                assetId={assetId}
-                sensors={asset?.sensors ?? []}
-                reading={live.store.readings[assetId] ?? null}
-                live={liveSensors}
-                theme={LIGHT}
-                title={t("asset.sensors.channels")}
-              />
-            </div>
-
-            {/* FR-UI-02 panels. */}
-            <div className="mt-6 space-y-4">
-              <ActualVsExpectedChart
-                readings={readings}
-                sigma={sigma}
-                kSigma={kSigma}
-                theme={LIGHT}
-              />
-
-              <div className="grid gap-4 lg:grid-cols-2">
+                {/* SurgeDose sits beside the sensors, above the fold: during a
+                    storm demo it is the first thing that moves. */}
                 <DoseMeter
                   assetId={assetId}
                   dose={dose}
@@ -459,11 +442,29 @@ export default function AssetPage() {
                 )}
               </div>
 
+              <SensorHealthList
+                assetId={assetId}
+                sensors={asset?.sensors ?? []}
+                reading={live.store.readings[assetId] ?? null}
+                live={liveSensors}
+                theme={LIGHT}
+                title={t("asset.sensors.channels")}
+              />
+            </StaggerItem>
+
+            {/* FR-UI-02 panels. */}
+            <StaggerItem delay={120} className="mt-4 space-y-4">
+              <ActualVsExpectedChart
+                readings={readings}
+                sigma={sigma}
+                kSigma={kSigma}
+                theme={LIGHT}
+              />
+
               <SurgeHistory events={surgeRows} counts={surgeCounts} theme={LIGHT} />
-            </div>
-          </>
+            </StaggerItem>
+          </Stagger>
         )}
-      </main>
-    </div>
+    </AppShell>
   );
 }

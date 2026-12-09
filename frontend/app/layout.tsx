@@ -1,28 +1,23 @@
 import type { Metadata } from "next";
-import { Nunito_Sans } from "next/font/google";
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 
 /**
- * Nunito Sans: a humanist sans with rounded terminals.
+ * Geist, shipped from the `geist` npm package rather than Google Fonts.
  *
- * Chosen over the geometric defaults (Inter, Roboto) because the brief asked for
- * a more human face. It stays legible at the 12–14px sizes this dashboard uses
- * and keeps tabular figures, which the ranked table and the summary cards rely
- * on.
+ * The files are bundled at build time from node_modules, so neither the build
+ * nor the running app needs the network — the offline demo requirement
+ * (NFR-REL-01) holds even on a venue Wi-Fi that blocks font CDNs.
  *
- * `next/font` downloads and self-hosts the files at build time, so the running
- * app needs no network — the offline demo requirement (NFR-REL-01) still holds.
+ * `suppressHydrationWarning` sits on <body> only: browser extensions (grammar
+ * checkers, antivirus link scanners) add attributes to it before React
+ * hydrates, and that is not a bug in this app.
  */
-const nunitoSans = Nunito_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-  variable: "--font-nunito-sans",
-});
-
 export const metadata: Metadata = {
   title: "PetirPulse",
-  description: "Predictive maintenance & lightning-surge exposure dashboard for building plant rooms.",
+  description:
+    "Predictive maintenance and lightning-surge exposure for building plant rooms.",
 };
 
 export default function RootLayout({
@@ -31,10 +26,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={nunitoSans.variable}>
-      {/* The dark body is the default for /demo and /dev/components; the two
-          dashboard pages set their own light surface. */}
-      <body className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased">
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-background font-sans text-foreground antialiased"
+      >
+        <div aria-hidden="true" className="storm-backdrop" />
         {children}
       </body>
     </html>

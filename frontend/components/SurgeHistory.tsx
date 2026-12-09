@@ -102,7 +102,7 @@ export default function SurgeHistory({
         <p
           className={
             light
-              ? "rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+              ? "rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
               : "rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
           }
         >
@@ -125,8 +125,8 @@ export default function SurgeHistory({
               <tr
                 className={
                   light
-                    ? "border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground"
-                    : "border-b border-slate-800 text-left text-[11px] uppercase tracking-wide text-slate-500"
+                    ? "border-b border-border text-left text-xs text-muted-foreground"
+                    : "border-b border-border text-left text-xs text-slate-500"
                 }
               >
                 <th scope="col" className="py-2 pr-4 font-medium">
@@ -155,14 +155,14 @@ export default function SurgeHistory({
                     key={event.key}
                     className={
                       light
-                        ? "border-b border-slate-100 last:border-0"
-                        : "border-b border-slate-800/60 last:border-0"
+                        ? "border-b border-white/[0.05] last:border-0"
+                        : "border-b border-white/[0.05] last:border-0"
                     }
                   >
                     <td
                       className={
                         light
-                          ? "whitespace-nowrap py-2 pr-4 tabular-nums text-slate-700"
+                          ? "whitespace-nowrap py-2 pr-4 tabular-nums text-slate-300"
                           : "whitespace-nowrap py-2 pr-4 tabular-nums text-slate-300"
                       }
                     >
@@ -172,7 +172,7 @@ export default function SurgeHistory({
                     <td
                       className={
                         light
-                          ? "py-2 pr-4 font-medium text-slate-900"
+                          ? "py-2 pr-4 font-mono font-medium text-white"
                           : "py-2 pr-4 font-medium text-slate-200"
                       }
                     >
@@ -181,7 +181,7 @@ export default function SurgeHistory({
                     <td
                       className={
                         light
-                          ? `py-2 pr-4 ${isUnknown ? "text-rose-700" : "text-slate-700"}`
+                          ? `py-2 pr-4 ${isUnknown ? "text-rose-300" : "text-slate-300"}`
                           : `py-2 pr-4 ${
                               event.surge_class === "LIGHTNING_SURGE"
                                 ? "text-amber-300"
@@ -199,7 +199,7 @@ export default function SurgeHistory({
                     <td
                       className={
                         light
-                          ? "py-2 pr-4 text-right tabular-nums text-slate-700"
+                          ? "py-2 pr-4 text-right tabular-nums text-slate-300"
                           : "py-2 pr-4 text-right tabular-nums text-slate-300"
                       }
                     >
@@ -208,7 +208,7 @@ export default function SurgeHistory({
                     <td
                       className={
                         light
-                          ? "py-2 text-right tabular-nums text-slate-700"
+                          ? "py-2 text-right tabular-nums text-slate-300"
                           : "py-2 text-right tabular-nums text-slate-300"
                       }
                     >
@@ -245,7 +245,7 @@ export default function SurgeHistory({
   }
 
   return (
-    <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+    <section className="space-y-3 panel p-5">
       <h3 className="text-sm font-semibold text-slate-200">{t("asset.surge.title")}</h3>
       {body}
     </section>

@@ -1,510 +1,301 @@
-"use client";
-
-/**
- * Home: the ranked assets table and the summary strip (FR-UI-01, FR-RK-06,
- * FR-RK-07).
- *
- * Data comes from three real sources and nothing is invented:
- *
- * - `GET /api/assets` — the configured assets, their SPD status and their open
- *   issue / work-order counts.
- * - `GET /api/issues` — the ranked issues, with the ranking weights from config.
- * - `/ws/stream` + `/ws/issues` — merged into a client store, so a scenario
- *   started on `/demo` shows up here without a reload (NFR-PERF-02).
- *
- * Two values are deliberately *not* shown rather than guessed:
- *
- * - **Sensor trust** is per channel and exists only in `reading_summary` frames,
- *   so until the first frame arrives the cell says "Not known yet" instead of
- *   borrowing the asset-level value from REST, which is derived from the latest
- *   *stored* summary and can lag the live stream.
- * - **Untrusted sensors** is counted from those same frames, so the card shows
- *   "Waiting for live readings" rather than a zero that would read as "all
- *   sensors healthy" (rule 3, rule 9).
- *
- * The recent-work-orders panel is omitted entirely when no work order exists,
- * rather than drawn as an empty shell.
- *
- * A failed fetch is stated, never hidden: an empty table because the API is down
- * must not look like an empty table because the plant is healthy.
- */
-
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Boxes, ClipboardList, Cpu, Search, TriangleAlert } from "lucide-react";
-
-import ActiveIssues from "@/components/ActiveIssues";
-import RecentWorkOrders, { type RecentWorkOrderRow } from "@/components/RecentWorkOrders";
-import Sidebar from "@/components/Sidebar";
-import StatusBadge, { SpdStatusBadge, type Theme } from "@/components/StatusBadge";
-import StatusDonut, { type DonutSegment } from "@/components/StatusDonut";
-import SummaryCard, { type SummaryTone } from "@/components/SummaryCard";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { ApiError, getAssets, getIssue, getIssues } from "@/lib/api";
-import { t, tKey } from "@/lib/i18n";
-import type {
-  AssetSummary,
-  AssetsResponse,
-  IssueDetail,
-  IssueSummary,
-  IssuesResponse,
-  RankingWeights,
-  ReadingSummary,
-  SpdStatus,
-} from "@/lib/types";
-import { useLiveEvents } from "@/lib/useLiveEvents";
+  Activity,
+  CloudLightning,
+  Cpu,
+  Gauge,
+  Gavel,
+  Radio,
+  Server,
+  Stethoscope,
+} from "lucide-react";
 
-const LIGHT: Theme = "light";
-
-/** Until the first response arrives there are no weights to explain a position. */
-const NO_WEIGHTS: RankingWeights = { failure_risk: 0, tenant_impact: 0, energy_waste: 0 };
+import BrandMark from "@/components/BrandMark";
+import StrikeTrace from "@/components/landing/StrikeTrace";
+import { Stagger, StaggerItem } from "@/components/motion";
+import { t, type MessageKey } from "@/lib/i18n";
 
 /**
- * How many issues to open for their work orders.
+ * Overview page: what PetirPulse is, how the four processes fit together, and
+ * the path we walk on stage. It is the first screen a judge sees, so it opens
+ * with the hero animation that shows a strike turning into dose.
  *
- * There is no work-order list endpoint, so the panel is built from
- * `GET /api/issues/{id}`. Capped so the home page cannot fan out without bound.
+ * Server component: only the hero trace and the entrance motion run on the
+ * client. Nothing here calls the API, so it renders with the backend off.
  */
-const WORK_ORDER_ISSUE_CAP = 10;
 
-function describeError(error: unknown): string {
-  if (error instanceof ApiError) return error.message || `HTTP ${error.status} (${error.code})`;
-  if (error instanceof TypeError) return t("error.offline");
-  if (error instanceof Error && error.message) return error.message;
-  return t("error.generic");
-}
+export const metadata: Metadata = {
+  title: "PetirPulse — catch the damage lightning leaves behind",
+  description:
+    "Predictive maintenance and lightning-surge exposure for building plant rooms.",
+};
 
-/** FR-RK-05: by score, then by failure risk. Mirrors `sort_ranked` in the backend. */
-function sortRanked(issues: IssueSummary[]): IssueSummary[] {
-  return [...issues].sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return b.failure_risk - a.failure_risk;
-  });
-}
-
-/** Worst trust across a reading's channels; `null` when nothing is known yet. */
-function worstTrust(reading: ReadingSummary | undefined): string | null {
-  if (reading === undefined) return null;
-  const values = Object.values(reading.trust ?? {});
-  if (values.length === 0) return null;
-  if (values.includes("UNTRUSTED")) return "UNTRUSTED";
-  if (values.includes("SUSPECT")) return "SUSPECT";
-  return "TRUSTED";
-}
-
-interface Row {
-  asset: AssetSummary;
-  /** Highest-scoring open issue for this asset, if any. */
-  mainIssue: IssueSummary | null;
-  /** Worst live per-channel trust, or `null` while no frame has arrived. */
-  trust: string | null;
-}
-
-function fmtDays(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return t("common.dash");
-  return value >= 10 ? value.toFixed(0) : value.toFixed(1);
-}
-
-function timeLeftText(issue: IssueSummary): string {
-  const { low, high } = issue.time_left_days;
-  if (low === null && high === null) return t("ranked.timeLeft.unknown");
-  if (low !== null && high !== null) {
-    return t("ranked.timeLeft.range", { low: fmtDays(low), high: fmtDays(high) });
-  }
-  const single = low ?? high;
-  return single === null ? t("ranked.timeLeft.unknown") : t("ranked.timeLeft.days", { days: fmtDays(single) });
-}
-
-/**
- * The one-line explanation of a position (NFR-USA-01).
- *
- * Built from the score components and the configured weights, naming the largest
- * contributor and its share, so it is arithmetic the operator can check.
- */
-function whyRanked(issue: IssueSummary, weights: RankingWeights): string | null {
-  const parts: { label: string; contribution: number }[] = [
-    { label: t("ranked.component.failureRisk"), contribution: issue.failure_risk * weights.failure_risk },
-    { label: t("ranked.component.tenantImpact"), contribution: issue.tenant_impact * weights.tenant_impact },
-    { label: t("ranked.component.energyWaste"), contribution: issue.energy_waste * weights.energy_waste },
-  ];
-  const total = parts.reduce((sum, part) => sum + part.contribution, 0);
-  if (!(total > 0)) return null;
-  const top = parts.reduce((best, part) => (part.contribution > best.contribution ? part : best));
-  return t("ranked.why.lead", { component: top.label, pct: Math.round((top.contribution / total) * 100) });
-}
-
-/** Status order for the donut, most urgent first. */
-const STATUS_ORDER: { key: SpdStatus; tone: DonutSegment["tone"]; label: string }[] = [
-  { key: "CRITICAL", tone: "critical", label: t("status.critical") },
-  { key: "WARNING", tone: "warning", label: t("status.warning") },
-  { key: "OK", tone: "ok", label: t("status.ok") },
-  { key: "UNKNOWN", tone: "neutral", label: t("status.unknown") },
+const STEPS: {
+  title: MessageKey;
+  body: MessageKey;
+  port: string;
+  icon: typeof Radio;
+}[] = [
+  { title: "landing.how.sim.title", body: "landing.how.sim.body", port: ":8002", icon: Radio },
+  { title: "landing.how.edge.title", body: "landing.how.edge.body", port: ":8001", icon: Cpu },
+  { title: "landing.how.core.title", body: "landing.how.core.body", port: ":8000", icon: Server },
+  { title: "landing.how.ui.title", body: "landing.how.ui.body", port: ":3000", icon: Gauge },
 ];
 
-export default function HomePage() {
-  const router = useRouter();
-  const live = useLiveEvents();
+const TRIAL: { role: MessageKey; line: MessageKey; mark: string; tone: string }[] = [
+  { role: "landing.trial.prosecutor", line: "landing.trial.line1", mark: "P", tone: "bg-volt/20 text-volt" },
+  { role: "landing.trial.defence", line: "landing.trial.line2", mark: "D", tone: "bg-trace/15 text-trace" },
+  { role: "landing.trial.witness", line: "landing.trial.line3", mark: "S", tone: "bg-white/10 text-slate-200" },
+  { role: "landing.trial.judge", line: "landing.trial.line4", mark: "J", tone: "bg-flash text-[#05070d]" },
+];
 
-  const [assets, setAssets] = useState<AssetsResponse | null>(null);
-  const [issues, setIssues] = useState<IssuesResponse | null>(null);
-  const [workOrders, setWorkOrders] = useState<RecentWorkOrderRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
+const SURGE_RULES: { k: MessageKey; v: MessageKey; tone: string }[] = [
+  { k: "surge.class.LIGHTNING_SURGE", v: "landing.surge.counts", tone: "text-white" },
+  { k: "surge.class.MOTOR_STARTUP", v: "landing.surge.ignored", tone: "text-slate-400" },
+  { k: "surge.class.UNKNOWN", v: "landing.surge.review", tone: "text-amber-300" },
+];
 
-  const load = useCallback(async (signal: AbortSignal) => {
-    try {
-      const [assetsResponse, issuesResponse] = await Promise.all([getAssets(signal), getIssues(signal)]);
-      setAssets(assetsResponse);
-      setIssues(issuesResponse);
-      setError(null);
+const TOUR: { label: MessageKey; href: string }[] = [
+  { label: "landing.tour.1", href: "/dashboard" },
+  { label: "landing.tour.2", href: "/demo" },
+  { label: "landing.tour.3", href: "/assets/CH-1" },
+  { label: "landing.tour.4", href: "/demo#storm" },
+  { label: "landing.tour.5", href: "/dev/components" },
+];
 
-      // Work orders live on the issue detail. Open the highest-ranked few and
-      // collect whatever they carry; a failure here must not blank the page.
-      const open = sortRanked(
-        issuesResponse.issues.filter(
-          (issue) => issue.status !== "RESOLVED" && issue.status !== "REJECTED",
-        ),
-      ).slice(0, WORK_ORDER_ISSUE_CAP);
-
-      const details = await Promise.all(
-        open.map((issue) => getIssue(issue.id, signal).catch(() => null as IssueDetail | null)),
-      );
-      const rows: RecentWorkOrderRow[] = [];
-      for (const detail of details) {
-        if (detail === null) continue;
-        for (const order of detail.work_orders ?? []) {
-          rows.push({
-            id: order.id,
-            assetId: detail.asset_id,
-            state: order.state,
-            createdAt: order.created_at,
-          });
-        }
-      }
-      rows.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-      setWorkOrders(rows);
-    } catch (caught) {
-      if (signal.aborted) return;
-      setError(describeError(caught));
-    } finally {
-      if (!signal.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
-
-  /** Fetched rows, overridden by any live frame for the same issue id (FR-RK-07). */
-  const openIssues = useMemo(() => {
-    const merged = new Map<number, IssueSummary>();
-    for (const issue of issues?.issues ?? []) merged.set(issue.id, issue);
-    for (const [id, issue] of Object.entries(live.store.issues)) merged.set(Number(id), issue);
-    return sortRanked(
-      [...merged.values()].filter(
-        (issue) => issue.status !== "RESOLVED" && issue.status !== "REJECTED",
-      ),
-    );
-  }, [issues, live.store.issues]);
-
-  const weights = issues?.weights ?? NO_WEIGHTS;
-
-  const rows: Row[] = useMemo(() => {
-    const list = assets?.assets ?? [];
-    const byAsset = new Map<string, IssueSummary>();
-    for (const issue of openIssues) {
-      if (!byAsset.has(issue.asset_id)) byAsset.set(issue.asset_id, issue);
-    }
-    return list
-      .map((asset) => ({
-        asset,
-        mainIssue: byAsset.get(asset.id) ?? null,
-        trust: worstTrust(live.store.readings[asset.id]),
-      }))
-      .sort((a, b) => {
-        // Ranked by the asset's own top issue, then by failure risk (FR-RK-05).
-        const scoreA = a.mainIssue?.score ?? -1;
-        const scoreB = b.mainIssue?.score ?? -1;
-        if (scoreB !== scoreA) return scoreB - scoreA;
-        const riskA = a.mainIssue?.failure_risk ?? -1;
-        const riskB = b.mainIssue?.failure_risk ?? -1;
-        if (riskB !== riskA) return riskB - riskA;
-        return a.asset.id.localeCompare(b.asset.id);
-      });
-  }, [assets, openIssues, live.store.readings]);
-
-  /**
-   * Untrusted channel count across every asset that has reported a reading.
-   *
-   * `null` means "no reading has arrived at all" and renders the pending label.
-   * Once readings flow the count is complete for every asset that *has* sensor
-   * channels: an SPD asset (`type === "spd"`) carries no meters, so it never
-   * sends a `reading_summary` and must not hold the card in its pending state
-   * forever.
-   */
-  const untrustedSensors = useMemo(() => {
-    const list = assets?.assets ?? [];
-    let count = 0;
-    let anyReading = false;
-    for (const asset of list) {
-      const reading = live.store.readings[asset.id];
-      if (reading === undefined) continue;
-      anyReading = true;
-      for (const value of Object.values(reading.trust ?? {})) {
-        if (value === "UNTRUSTED") count += 1;
-      }
-    }
-    return anyReading ? count : null;
-  }, [assets, live.store.readings]);
-
-  const assetsWithIssues = useMemo(
-    () => rows.filter((row) => row.mainIssue !== null).length,
-    [rows],
-  );
-  const openWorkOrders = useMemo(
-    () => (assets?.assets ?? []).reduce((sum, asset) => sum + (asset.open_work_orders ?? 0), 0),
-    [assets],
-  );
-
-  const donutSegments: DonutSegment[] = useMemo(() => {
-    const list = assets?.assets ?? [];
-    const counts = new Map<string, number>();
-    for (const asset of list) {
-      counts.set(asset.spd_status, (counts.get(asset.spd_status) ?? 0) + 1);
-    }
-    return STATUS_ORDER.map((entry) => ({
-      key: entry.key,
-      label: entry.label,
-      tone: entry.tone,
-      count: counts.get(entry.key) ?? 0,
-    }));
-  }, [assets]);
-
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (needle === "") return rows;
-    return rows.filter((row) => {
-      const haystack = [
-        row.asset.id,
-        row.asset.type,
-        row.mainIssue ? tKey(`kind.${row.mainIssue.kind}`) : "",
-        row.mainIssue?.kind ?? "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(needle);
-    });
-  }, [rows, query]);
-
-  // Icon colour follows the value, so a zero reads as healthy and a non-zero
-  // as something to look at. Total assets is not a health signal, so it is blue.
-  const issueTone: SummaryTone = assetsWithIssues > 0 ? "warning" : "ok";
-  const sensorTone: SummaryTone =
-    untrustedSensors === null ? "neutral" : untrustedSensors > 0 ? "critical" : "ok";
-  const workOrderTone: SummaryTone = openWorkOrders > 0 ? "warning" : "ok";
-
+export default function LandingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f5f6f8] text-slate-900 lg:flex-row">
-      <Sidebar
-        assets={(assets?.assets ?? []).map((asset) => asset.id)}
-        channels={{
-          stream: live.stream.status,
-          issues: live.issues.status,
-          network: live.network.status,
-        }}
-      />
-
-      <main className="min-w-0 flex-1 px-6 py-8 lg:px-10">
-        <header className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {t("ranked.title")}
-          </h1>
-          <p className="text-sm text-slate-500">{t("ranked.subtitle")}</p>
-        </header>
-
-        {error !== null ? (
-          <p
-            role="alert"
-            className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+    <div className="relative">
+      {/* Top bar */}
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-[#05070d]/70 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1200px] items-center gap-6 px-5 py-3.5 sm:px-8">
+          <Link href="/" className="flex items-center gap-2.5">
+            <BrandMark size={28} />
+            <span className="text-[17px] font-semibold tracking-tight text-white">
+              {t("app.name")}
+            </span>
+          </Link>
+          <nav aria-label="Sections" className="ml-auto hidden items-center gap-7 text-sm md:flex">
+            <a href="#how" className="text-slate-400 transition-colors hover:text-white">
+              {t("landing.nav.how")}
+            </a>
+            <a href="#catches" className="text-slate-400 transition-colors hover:text-white">
+              {t("landing.nav.catches")}
+            </a>
+            <a href="#tour" className="text-slate-400 transition-colors hover:text-white">
+              {t("landing.nav.tour")}
+            </a>
+          </nav>
+          <Link
+            href="/dashboard"
+            className="ml-auto rounded-lg border border-volt/40 bg-volt/10 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-volt/20 md:ml-0"
           >
-            {error}
-          </p>
-        ) : null}
+            {t("landing.nav.open")}
+          </Link>
+        </div>
+      </header>
 
-        {/* Summary strip. Every figure is real; two of them wait for the stream. */}
-        <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            label={t("summary.totalAssets")}
-            value={assets === null ? null : String(assets.assets.length)}
-            tone="info"
-            icon={Boxes}
-          />
-          <SummaryCard
-            label={t("summary.assetsWithIssues")}
-            value={assets === null ? null : String(assetsWithIssues)}
-            tone={issueTone}
-            icon={TriangleAlert}
-          />
-          <SummaryCard
-            label={t("summary.untrustedSensors")}
-            value={untrustedSensors === null ? null : String(untrustedSensors)}
-            pendingLabel={t("summary.awaitingStream")}
-            tone={sensorTone}
-            icon={Cpu}
-          />
-          <SummaryCard
-            label={t("summary.openWorkOrders")}
-            value={assets === null ? null : String(openWorkOrders)}
-            tone={workOrderTone}
-            icon={ClipboardList}
-          />
+      <main>
+        {/* Hero */}
+        <section className="mx-auto max-w-[1200px] px-5 pb-20 pt-14 sm:px-8 lg:pb-28 lg:pt-20">
+          <Stagger className="grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
+            <div>
+              <StaggerItem>
+                <h1 className="text-[44px] font-semibold leading-[1.02] tracking-[-0.035em] text-white sm:text-[56px] lg:text-[64px]">
+                  {t("landing.hero.title")}
+                </h1>
+              </StaggerItem>
+              <StaggerItem delay={80}>
+                <p className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-slate-400">
+                  {t("landing.hero.body")}
+                </p>
+              </StaggerItem>
+              <StaggerItem delay={160} className="mt-8 flex flex-wrap gap-3">
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-2 rounded-xl bg-volt px-5 py-3 text-[15px] font-semibold text-[#05070d] shadow-[0_0_40px_-10px_rgb(124_140_255/0.9)] transition-transform hover:-translate-y-0.5"
+                >
+                  <Gauge aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={2} />
+                  {t("landing.hero.primary")}
+                </Link>
+                <Link
+                  href="/demo"
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-5 py-3 text-[15px] font-medium text-amber-100 transition-colors hover:bg-amber-400/20"
+                >
+                  <CloudLightning aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                  {t("landing.hero.secondary")}
+                </Link>
+              </StaggerItem>
+              <StaggerItem delay={220}>
+                <p className="mt-6 text-xs text-slate-500">{t("landing.hero.notice")}</p>
+              </StaggerItem>
+            </div>
+            <StaggerItem delay={120}>
+              <StrikeTrace />
+            </StaggerItem>
+          </Stagger>
         </section>
 
-        {/* Donut, with active issues beside it. The grid only splits when there
-            is something to sit on the right; otherwise the donut keeps full width. */}
-        {assets !== null && assets.assets.length > 0 ? (
-          <div className={`mt-6 grid gap-4 ${openIssues.length > 0 ? "lg:grid-cols-2" : ""}`}>
-            <StatusDonut segments={donutSegments} totalLabel={t("donut.total")} />
-            <ActiveIssues issues={openIssues} />
-          </div>
-        ) : null}
+        {/* How it works: a real sequence, so the steps are numbered. */}
+        <section id="how" className="scroll-mt-20 border-t border-border/60">
+          <div className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8">
+            <div className="max-w-2xl">
+              <h2 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-white">
+                {t("landing.how.title")}
+              </h2>
+              <p className="mt-3 text-[15px] leading-relaxed text-slate-400">
+                {t("landing.how.body")}
+              </p>
+            </div>
 
-        {workOrders.length > 0 ? (
-          <div className="mt-4">
-            <RecentWorkOrders orders={workOrders} />
-          </div>
-        ) : null}
-
-        <Card className="mt-6">
-          <CardHeader className="border-b border-border/60">
-            <CardTitle>{t("ranked.title")}</CardTitle>
-            <label className="relative block w-full sm:w-72">
-              <span className="sr-only">{t("table.search")}</span>
-              <Search
+            <ol className="relative mt-12 grid gap-4 md:grid-cols-4 md:gap-0">
+              {/* The wire that carries the data from step to step. */}
+              <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                strokeWidth={1.75}
+                className="absolute left-0 right-0 top-[22px] hidden h-px bg-gradient-to-r from-trace/0 via-volt/50 to-trace/0 md:block"
               />
-              <Input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("table.searchPlaceholder")}
-                className="pl-9"
-              />
-            </label>
-          </CardHeader>
+              {STEPS.map((step, index) => {
+                const Icon = step.icon;
+                return (
+                  <li key={step.title} className="relative md:pr-8">
+                    <div className="flex items-center gap-3">
+                      <span className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-volt/40 bg-[#0b111e] text-volt">
+                        <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
+                      </span>
+                      <span className="text-sm tabular-nums text-slate-500">{index + 1}</span>
+                    </div>
+                    <h3 className="mt-5 flex items-baseline gap-2 text-lg font-medium text-white">
+                      {t(step.title)}
+                      <span className="font-mono text-xs text-slate-500">{step.port}</span>
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-400">{t(step.body)}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </section>
 
-          {loading && assets === null ? (
-            <p className="px-5 py-8 text-sm text-muted-foreground">{t("common.loading")}</p>
-          ) : rows.length === 0 ? (
-            <p className="px-5 py-8 text-sm text-muted-foreground">{t("table.noAssets")}</p>
-          ) : filtered.length === 0 ? (
-            <p className="px-5 py-8 text-sm text-muted-foreground">{t("table.noMatch")}</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>{t("table.col.rank")}</TableHead>
-                  <TableHead>{t("table.col.asset")}</TableHead>
-                  <TableHead>{t("table.col.status")}</TableHead>
-                  <TableHead>{t("table.col.mainIssue")}</TableHead>
-                  <TableHead>{t("table.col.sensorTrust")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row, index) => {
-                  const href = `/assets/${encodeURIComponent(row.asset.id)}`;
-                  const why = row.mainIssue ? whyRanked(row.mainIssue, weights) : null;
-                  return (
-                    <TableRow
-                      key={row.asset.id}
-                      onClick={() => router.push(href)}
-                      className="cursor-pointer"
+        {/* What it catches */}
+        <section id="catches" className="scroll-mt-20 border-t border-border/60">
+          <div className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8">
+            <h2 className="max-w-2xl text-[32px] font-semibold leading-tight tracking-[-0.02em] text-white">
+              {t("landing.catches.title")}
+            </h2>
+
+            <div className="mt-10 grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+              <article className="panel relative overflow-hidden p-7">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-volt/20 blur-3xl"
+                />
+                <CloudLightning aria-hidden="true" className="h-6 w-6 text-volt" strokeWidth={1.75} />
+                <h3 className="mt-5 text-2xl font-semibold tracking-tight text-white">
+                  {t("landing.surge.title")}
+                </h3>
+                <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-slate-400">
+                  {t("landing.surge.body")}
+                </p>
+                <dl className="mt-8 grid grid-cols-3 gap-3 text-sm">
+                  {SURGE_RULES.map((row) => (
+                    <div key={row.k} className="rounded-lg border border-border bg-black/20 px-3 py-2.5">
+                      <dt className="text-xs text-slate-500">{t(row.k)}</dt>
+                      <dd className={`mt-0.5 font-medium ${row.tone}`}>{t(row.v)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+
+              <div className="grid gap-4">
+                <article className="panel p-6">
+                  <Activity aria-hidden="true" className="h-5 w-5 text-trace" strokeWidth={1.75} />
+                  <h3 className="mt-4 text-lg font-medium text-white">{t("landing.chiller.title")}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                    {t("landing.chiller.body")}
+                  </p>
+                </article>
+                <article className="panel p-6">
+                  <Stethoscope aria-hidden="true" className="h-5 w-5 text-trace" strokeWidth={1.75} />
+                  <h3 className="mt-4 text-lg font-medium text-white">{t("landing.doctor.title")}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                    {t("landing.doctor.body")}
+                  </p>
+                </article>
+              </div>
+            </div>
+
+            {/* SIDANG MESIN, shown as the transcript it produces. */}
+            <article className="mt-4 grid gap-8 rounded-[var(--radius)] border border-border bg-[linear-gradient(135deg,rgb(124_140_255/0.08),rgb(13_19_34/0.7)_55%)] p-7 lg:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
+              <div>
+                <Gavel aria-hidden="true" className="h-6 w-6 text-volt" strokeWidth={1.75} />
+                <h3 className="mt-5 text-2xl font-semibold tracking-tight text-white">
+                  {t("landing.trial.title")}
+                </h3>
+                <p className="mt-3 text-[15px] leading-relaxed text-slate-400">
+                  {t("landing.trial.body")}
+                </p>
+              </div>
+              <ol className="space-y-3">
+                {TRIAL.map((entry) => (
+                  <li key={entry.role} className="flex gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${entry.tone}`}
                     >
-                      <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
-                        {index + 1}
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={href}
-                          onClick={(event) => event.stopPropagation()}
-                          className="font-medium text-foreground underline-offset-4 hover:underline"
-                        >
-                          {row.asset.id}
-                        </Link>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{row.asset.type}</p>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <SpdStatusBadge status={row.asset.spd_status} theme={LIGHT} />
-                      </TableCell>
-                      <TableCell>
-                        {row.mainIssue ? (
-                          <>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium text-foreground">
-                                {tKey(`kind.${row.mainIssue.kind}`)}
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                {timeLeftText(row.mainIssue)}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {t("table.score", { score: row.mainIssue.score.toFixed(2) })}
-                              {why ? ` · ${why}` : ""}
-                            </p>
-                          </>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">{t("table.noIssue")}</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {row.asset.type === "spd" ? (
-                          /* An SPD carries no meters, so it has no sensor
-                             channels at all: leave the value out rather than
-                             show a trust this asset does not have. */
-                          <span className="text-sm text-muted-foreground">{t("common.dash")}</span>
-                        ) : row.trust === null ? (
-                          <StatusBadge
-                            tone="neutral"
-                            label={t("table.trustPending")}
-                            theme={LIGHT}
-                          />
-                        ) : (
-                          <StatusBadge
-                            tone={
-                              row.trust === "TRUSTED"
-                                ? "ok"
-                                : row.trust === "SUSPECT"
-                                  ? "warning"
-                                  : "critical"
-                            }
-                            label={tKey(`status.${row.trust.toLowerCase()}`)}
-                            theme={LIGHT}
-                          />
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </Card>
+                      {entry.mark}
+                    </span>
+                    <div className="min-w-0 flex-1 rounded-xl rounded-tl-sm border border-border bg-black/25 px-4 py-2.5">
+                      <p className="text-xs text-slate-500">{t(entry.role)}</p>
+                      <p className="mt-0.5 text-sm text-slate-100">{t(entry.line)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </article>
+          </div>
+        </section>
+
+        {/* Demo path: the stage order, so it is a numbered sequence. */}
+        <section id="tour" className="scroll-mt-20 border-t border-border/60">
+          <div className="mx-auto grid max-w-[1200px] gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+            <div>
+              <h2 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-white">
+                {t("landing.tour.title")}
+              </h2>
+              <p className="mt-3 text-[15px] leading-relaxed text-slate-400">
+                {t("landing.tour.body")}
+              </p>
+            </div>
+            <ol className="divide-y divide-border/70 border-y border-border/70">
+              {TOUR.map((step, index) => (
+                <li key={step.label}>
+                  <Link
+                    href={step.href}
+                    className="group flex items-center gap-5 py-4 transition-colors hover:bg-white/[0.02]"
+                  >
+                    <span className="w-6 text-sm tabular-nums text-slate-500">{index + 1}</span>
+                    <span className="flex-1 text-[15px] text-slate-200 transition-colors group-hover:text-white">
+                      {t(step.label)}
+                    </span>
+                    <span className="font-mono text-xs text-slate-500 transition-colors group-hover:text-volt">
+                      {step.href}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
       </main>
+
+      <footer className="border-t border-border/60">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-4 px-5 py-8 text-xs text-slate-500 sm:px-8">
+          <BrandMark size={20} />
+          <p className="max-w-2xl">{t("landing.footer")}</p>
+          <p className="ml-auto">{t("app.simulatedNotice")}</p>
+        </div>
+      </footer>
     </div>
   );
 }

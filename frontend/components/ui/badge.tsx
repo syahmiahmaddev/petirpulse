@@ -17,10 +17,10 @@ const badgeVariants = cva(
       variant: {
         default: "border-transparent bg-primary text-primary-foreground",
         neutral: "border-border bg-muted text-muted-foreground",
-        ok: "border-emerald-200 bg-emerald-50 text-emerald-700",
-        warning: "border-amber-200 bg-amber-50 text-amber-700",
-        critical: "border-rose-200 bg-rose-50 text-rose-700",
-        info: "border-sky-200 bg-sky-50 text-sky-700",
+        ok: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300",
+        warning: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+        critical: "border-rose-400/30 bg-rose-500/10 text-rose-300",
+        info: "border-sky-400/25 bg-sky-400/10 text-sky-300",
       },
     },
     defaultVariants: { variant: "default" },
@@ -49,14 +49,14 @@ function StatusPill({
 }: BadgeProps & { children: React.ReactNode }) {
   const dot =
     variant === "ok"
-      ? "bg-emerald-500"
+      ? "bg-emerald-400"
       : variant === "warning"
-        ? "bg-amber-500"
+        ? "bg-amber-400"
         : variant === "critical"
-          ? "bg-rose-500"
+          ? "bg-rose-400 animate-pulse-dot text-rose-400"
           : variant === "info"
-            ? "bg-sky-500"
-            : "bg-slate-400";
+            ? "bg-sky-400"
+            : "bg-slate-500";
   return (
     <Badge variant={variant} className={className} {...props}>
       <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot)} />

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import AppShell, { PageHeader } from "@/components/AppShell";
 import DoseMeter from "@/components/DoseMeter";
 import SpdLifeBar from "@/components/SpdLifeBar";
 import StormBanner from "@/components/StormBanner";
@@ -75,30 +76,22 @@ const SAMPLE_SURGES: SurgeHistoryEvent[] = [
 
 export default function ComponentPreviewPage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-8 px-6 py-12">
-      <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
-          Dev preview — sample data
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight text-white">Storm components</h1>
-        <p className="text-sm text-slate-400">
-          Presentational only. Every value below is a literal; no request leaves this page.
-        </p>
-      </header>
+    <AppShell>
+      <div className="flex flex-col gap-10">
+      <PageHeader
+        title="SurgeDose components"
+        description="Every storm component in each of its states. The values are sample data written into this page, so it works with the backend switched off."
+      />
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          StormBanner
-        </h2>
+        <h2 className="font-mono text-sm text-volt">StormBanner</h2>
         <StormBanner minutesUntil={18} actions={SAMPLE_ACTIONS} simulated={true} />
         <StormBanner minutesUntil={-3} actions={SAMPLE_ACTIONS} simulated={true} />
         <StormBanner minutesUntil={240} actions={[]} simulated={true} />
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          DoseMeter
-        </h2>
+        <h2 className="font-mono text-sm text-volt">DoseMeter</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           <DoseMeter assetId="CH-1" dose={18.4} unit="dose units" max={40} />
           <DoseMeter assetId="PU-1" dose={7.2} unit="dose units" max={40} />
@@ -107,9 +100,7 @@ export default function ComponentPreviewPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          SpdLifeBar
-        </h2>
+        <h2 className="font-mono text-sm text-volt">SpdLifeBar</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {/* Thresholds are required props (D-004): they come from config via the
               API, so a preview must state them rather than rely on a default. */}
@@ -120,9 +111,7 @@ export default function ComponentPreviewPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          SurgeHistory
-        </h2>
+        <h2 className="font-mono text-sm text-volt">SurgeHistory</h2>
         <SurgeHistory
           events={SAMPLE_SURGES}
           counts={{ LIGHTNING_SURGE: 3, MOTOR_STARTUP: 1, UNKNOWN: 1 }}
@@ -141,6 +130,7 @@ export default function ComponentPreviewPage() {
           />
         </div>
       </section>
-    </main>
+      </div>
+    </AppShell>
   );
 }
