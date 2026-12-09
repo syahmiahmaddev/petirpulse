@@ -53,6 +53,10 @@ class RecordInput:
     recorded_at: datetime | None = None
 
 
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
 def _iso(value: datetime | None) -> str | None:
     if value is None:
         return None
@@ -297,6 +301,48 @@ def record(
     return row, issue, created
 
 
+def update(
+    session: Session, record_id: int, changes: dict[str, Any], cfg: AppConfig
+) -> MaintenanceRecord:
+    """Correct a saved inspection and compare it again with the records before it.
+
+    Only the record changes: an issue it raised earlier stays, because that
+    issue may already have been tried. The comparison is redone against the
+    asset's earlier records so the stored verdict matches the corrected values.
+    """
+    row = session.get(MaintenanceRecord, record_id)
+    if row is None:
+        raise ApiError(404, "record_not_found", f"inspection {record_id} does not exist")
+    if "condition" in changes and changes["condition"] not in CONDITIONS:
+        raise ApiError(422, "invalid_condition", f"condition must be one of {list(CONDITIONS)}")
+    if "action_taken" in changes and changes["action_taken"] not in ACTIONS:
+        raise ApiError(422, "invalid_action", f"action_taken must be one of {list(ACTIONS)}")
+    for name, value in changes.items():
+        setattr(row, name, value)
+    values = {field: getattr(row, field) for field in FIELDS}
+    if all(value is None for value in values.values()) and not (row.notes or "").strip():
+        raise ApiError(422, "empty_record", "a record needs at least one value or a note")
+    earlier = [
+        other
+        for other in history(session, row.asset_id)
+        if other.id != row.id and _aware(other.recorded_at) < _aware(row.recorded_at)
+    ]
+    row.comparison_json = compare(earlier, values, row.condition, cfg.maintenance)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+def delete(session: Session, record_id: int) -> MaintenanceRecord:
+    """Remove a saved inspection (a wrong entry). Returns the removed row."""
+    row = session.get(MaintenanceRecord, record_id)
+    if row is None:
+        raise ApiError(404, "record_not_found", f"inspection {record_id} does not exist")
+    session.delete(row)
+    session.commit()
+    return row
+
+
 __all__ = [
     "ACTIONS",
     "CONDITIONS",
@@ -305,7 +351,9 @@ __all__ = [
     "RecordInput",
     "as_dict",
     "compare",
+    "delete",
     "history",
     "recent",
     "record",
+    "update",
 ]

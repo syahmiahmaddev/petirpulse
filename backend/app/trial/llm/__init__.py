@@ -32,4 +32,5 @@ def build_provider(cfg: AppConfig) -> LLMProvider:
         model=os.getenv(cfg.llm.model_env) or cfg.env.llm_model,
         temperature=cfg.trial.temperature,
         max_retries=int(getattr(cfg.trial, "retries_per_call", 1)),
+        reasoning_effort=cfg.llm.reasoning_effort,
     )

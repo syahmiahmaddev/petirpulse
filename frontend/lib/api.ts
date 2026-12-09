@@ -63,7 +63,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -259,6 +259,19 @@ export function postMaintenance(
 }
 
 /** One asset's inspection history, newest first. */
+/** Fields to correct on a saved inspection; a measurement sent as null is cleared. */
+export type MaintenanceUpdate = Partial<
+  Pick<MaintenanceRecord, "technician" | "condition" | "action_taken" | "notes" | "vibration_mm_s" | "temp_c" | "current_a">
+>;
+
+export function patchMaintenance(recordId: number, body: MaintenanceUpdate): Promise<MaintenanceRecord> {
+  return request<MaintenanceRecord>(`/api/maintenance/${recordId}`, { method: "PATCH", body });
+}
+
+export function deleteMaintenance(recordId: number): Promise<{ id: number; deleted: true }> {
+  return request<{ id: number; deleted: true }>(`/api/maintenance/${recordId}`, { method: "DELETE" });
+}
+
 export function getMaintenance(
   assetId: string,
   signal?: AbortSignal,

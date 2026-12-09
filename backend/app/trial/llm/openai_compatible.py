@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from typing import Any
 
@@ -19,6 +20,20 @@ _JSON_SCHEMA_FORMAT = "json_schema"
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 _SCHEMA_UNSUPPORTED_STATUS = frozenset({400, 404, 422})
 _MAX_BACKOFF_S = 30.0
+# Groq and OpenAI say how long to wait in the 429 body ("try again in 16.28s",
+# "in 1m2.5s"); the Retry-After header is often missing.
+_WAIT_HINT = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s", re.IGNORECASE)
+# Added to the provider's own wait hint, so the retry lands after the window.
+_WAIT_MARGIN_S = 1.0
+
+
+def _wait_hint_s(text: str) -> float:
+    """Seconds the provider asked us to wait, from its 429 message (0 if none)."""
+    match = _WAIT_HINT.search(text or "")
+    if match is None:
+        return 0.0
+    minutes = float(match.group(1) or 0)
+    return minutes * 60 + float(match.group(2))
 
 
 def _is_transient_transport_error(exc: httpx.HTTPError) -> bool:
@@ -43,6 +58,7 @@ class OpenAICompatibleProvider:
         model: str,
         temperature: float = 0.1,
         max_retries: int = 1,
+        reasoning_effort: str | None = None,
     ) -> None:
         if not api_key:
             raise LLMProviderError("LLM_API_KEY is not configured")
@@ -56,6 +72,9 @@ class OpenAICompatibleProvider:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.temperature = temperature
+        # For reasoning models (gpt-oss on Groq): "low" spends far fewer output
+        # tokens, which keeps a four-agent trial inside a free-tier token limit.
+        self.reasoning_effort = reasoning_effort or None
         self.max_retries = max_retries
         self.name = "openai_compatible"
 
@@ -91,6 +110,8 @@ class OpenAICompatibleProvider:
                 },
             },
         }
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -119,7 +140,8 @@ class OpenAICompatibleProvider:
                     # several seconds, and its Retry-After header is often absent,
                     # so default to a fixed cool-down that outlasts the window.
                     if status == 429:
-                        delay = max(12.0, retry_after)
+                        hinted = _wait_hint_s(response.text)
+                        delay = max(12.0, retry_after, hinted + _WAIT_MARGIN_S if hinted else 0.0)
                     else:
                         delay = max(_backoff_delay(attempt), retry_after)
                     delay = min(delay, _MAX_BACKOFF_S)
@@ -129,6 +151,14 @@ class OpenAICompatibleProvider:
                 raise LLMProviderError(
                     f"LLM provider returned HTTP {status} after {max_attempts} attempts: {detail}"
                 )
+            if (
+                status in _SCHEMA_UNSUPPORTED_STATUS
+                and "reasoning_effort" in body
+                and "reasoning" in response.text.lower()
+            ):
+                # A model without reasoning controls: ask again without the hint.
+                body.pop("reasoning_effort", None)
+                continue
             if status in _SCHEMA_UNSUPPORTED_STATUS and use_schema:
                 # Some compatible providers reject structured-output mode.
                 use_schema = False

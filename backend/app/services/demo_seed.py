@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from backend.app.config import REPO_ROOT, AppConfig
 from backend.app.errors import ApiError
 from backend.app.events import HUB, ISSUES
-from backend.app.models import Issue, MaintenanceRecord, WorkOrder
+from backend.app.models import Issue, MaintenanceRecord, ReadingSummaryModel, WorkOrder
 from backend.app.ranking import RankInput, rank
 from backend.app.repositories import ops
 from backend.app.services import maintenance
@@ -59,6 +59,25 @@ def _open_demo_assets(session: Session) -> set[str]:
     return {issue.asset_id for issue, _ in rows if is_demo_issue(issue)}
 
 
+def _evidence(session: Session, asset_id: str) -> dict[str, Any]:
+    """Demo flag, plus the window end in the readings' own (simulated) time.
+
+    A trial on a demo job then reads the asset's latest readings instead of
+    looking at wall-clock time, where the simulator has no data.
+    """
+    evidence: dict[str, Any] = {DEMO_FLAG: True, "note": "Demo data for the technician phone"}
+    latest = session.scalars(
+        select(ReadingSummaryModel.ts)
+        .where(ReadingSummaryModel.asset_id == asset_id)
+        .order_by(ReadingSummaryModel.ts.desc())
+        .limit(1)
+    ).first()
+    if latest is not None:
+        aware = latest if latest.tzinfo is not None else latest.replace(tzinfo=UTC)
+        evidence["window_end"] = aware.isoformat()
+    return evidence
+
+
 def _demo_issue(session: Session, cfg: AppConfig, job: dict[str, Any]) -> Issue:
     asset_id = str(job["asset"])
     asset = ops.asset_cfg(cfg, asset_id)
@@ -85,7 +104,7 @@ def _demo_issue(session: Session, cfg: AppConfig, job: dict[str, Any]) -> Issue:
         score=min(1.0, ranked.score + weight * (risk - ranked.failure_risk)),
         excess_kw=0.0,
         review_flag=False,
-        evidence_json={DEMO_FLAG: True, "note": "Demo data for the technician phone"},
+        evidence_json=_evidence(session, asset_id),
     )
     session.add(issue)
     session.commit()

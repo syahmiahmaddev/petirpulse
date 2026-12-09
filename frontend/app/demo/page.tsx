@@ -7,6 +7,7 @@ import Autopilot from "./Autopilot";
 import { API_URL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { ClockPanel, FaultPanel, LinkPanel, ScenarioPanel } from "./DemoControls";
+import DemoJobs from "./DemoJobs";
 import ThunderSimulator from "./ThunderSimulator";
 import { StormPanel } from "./StormPanel";
 
@@ -53,6 +54,7 @@ export default function DemoPage() {
         </PageHeader>
 
         <ThunderSimulator />
+        <DemoJobs />
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
           <Autopilot />

@@ -4,6 +4,7 @@
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import InspectionEditor from "@/components/inspection/InspectionEditor";
 import { inspectionFlags } from "@/components/inspection/InspectionResult";
 import { t, tKey } from "@/lib/i18n";
 import type { MaintenanceRecord } from "@/lib/types";
@@ -31,8 +32,11 @@ function value(record: MaintenanceRecord, field: "vibration_mm_s" | "temp_c" | "
 export default function InspectionHistory({
   records,
   children,
+  onChanged,
 }: {
   records: MaintenanceRecord[];
+  /** When given, each record can be edited or deleted; called after a change. */
+  onChanged?: () => void;
   /** The form, shown under the list. */
   children?: React.ReactNode;
 }) {
@@ -97,6 +101,9 @@ export default function InspectionHistory({
                   ) : null}
                   {record.notes ? (
                     <p className="mt-2 text-sm text-slate-300">{record.notes}</p>
+                  ) : null}
+                  {onChanged ? (
+                    <InspectionEditor key={`${record.id}-${record.recorded_at}-${record.notes}`} record={record} onChanged={onChanged} />
                   ) : null}
                 </li>
               );

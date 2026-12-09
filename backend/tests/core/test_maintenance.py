@@ -120,3 +120,24 @@ def test_work_order_list_and_delivery_receipt(client: TestClient) -> None:
     assert first["delivery_s"] is not None and first["delivery_s"] >= 0
     again = client.post(f"/api/work-orders/{order['id']}/delivered").json()
     assert again["sent_at"] == first["sent_at"]
+
+
+def test_a_saved_inspection_can_be_corrected_and_is_compared_again(client: TestClient) -> None:
+    _post(client, "PU-1", vibration_mm_s=2.0)
+    wrong = _post(client, "PU-1", vibration_mm_s=20.0).json()
+    assert wrong["comparison"]["status"] == "ANOMALOUS"
+
+    fixed = client.patch(f"/api/maintenance/{wrong['id']}", json={"vibration_mm_s": 2.1, "notes": "typo"})
+    assert fixed.status_code == 200, fixed.text
+    body = fixed.json()
+    assert body["vibration_mm_s"] == 2.1
+    assert body["notes"] == "typo"
+    assert body["comparison"]["status"] == "NORMAL"
+
+
+def test_a_saved_inspection_can_be_deleted(client: TestClient) -> None:
+    row = _post(client, "CH-1", temp_c=7.0).json()
+    assert client.delete(f"/api/maintenance/{row['id']}").status_code == 200
+    records = client.get("/api/assets/CH-1/maintenance").json()["records"]
+    assert all(record["id"] != row["id"] for record in records)
+    assert client.delete(f"/api/maintenance/{row['id']}").status_code == 404

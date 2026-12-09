@@ -111,6 +111,8 @@ class LLMConfig(BaseModel):
     base_url_env: str = "LLM_BASE_URL"
     api_key_env: str = "LLM_API_KEY"
     model_env: str = "LLM_MODEL"
+    # Sent as ``reasoning_effort`` to reasoning models; empty to leave it out.
+    reasoning_effort: str | None = None
 
 
 class LedgerConfig(BaseModel):
