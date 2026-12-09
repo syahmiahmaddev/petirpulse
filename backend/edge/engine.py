@@ -153,11 +153,16 @@ class EdgeEngine:
         check = self.doctor.feed(reading)
         out.extend(self._sensor_messages(check))
 
+        power_trusted = reading.power_kw is not None and check.is_trusted("power_kw")
+        result = self._chiller(reading.asset_id).feed(
+            reading, power_trusted, check.is_trusted("vibration_mm_s")
+        )
         if reading.power_kw is None:
-            # No power means no summary: a zero would be an invented reading.
+            # No power means no summary (a zero would be an invented reading),
+            # but a vibration candidate from the same reading still goes up.
+            for candidate in result.candidates:
+                out.append(("anomaly_candidate", candidate.model_dump(mode="json")))
             return out
-        power_trusted = check.is_trusted("power_kw")
-        result = self._chiller(reading.asset_id).feed(reading, power_trusted)
         summary = ReadingSummary(
             asset_id=reading.asset_id,
             ts=reading.ts,

@@ -201,6 +201,12 @@ def main() -> int:
     parser.add_argument(
         "--out", type=Path, default=None, help="write the Markdown report here"
     )
+    parser.add_argument(
+        "--wear-days",
+        type=float,
+        default=None,
+        help="days to run after the fault starts (default: the scenario's own length)",
+    )
     args = parser.parse_args()
 
     names = args.scenarios or scenario_names()

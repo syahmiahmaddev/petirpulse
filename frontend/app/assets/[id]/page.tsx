@@ -28,6 +28,7 @@ import DoseMeter from "@/components/DoseMeter";
 import InspectionForm from "@/components/inspection/InspectionForm";
 import InspectionHistory from "@/components/inspection/InspectionHistory";
 import TrialResult from "@/components/TrialResult";
+import VerdictReview from "@/components/VerdictReview";
 import SensorHealthList from "@/components/SensorHealthList";
 import AppShell from "@/components/AppShell";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -448,6 +449,15 @@ export default function AssetPage() {
                               onRun={() => void runTrialForIssue(issue.id)}
                               theme={LIGHT}
                             />
+                            {trials[issue.id]?.verdict ? (
+                              <div className="mt-3">
+                                <VerdictReview
+                                  issueId={issue.id}
+                                  currentCause={trials[issue.id]!.verdict!.cause}
+                                  onSaved={() => setReloadKey((key) => key + 1)}
+                                />
+                              </div>
+                            ) : null}
                           </li>
                         ))}
                       </ul>

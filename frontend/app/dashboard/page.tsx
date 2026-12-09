@@ -32,7 +32,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Boxes, ClipboardList, Cpu, Search, TriangleAlert } from "lucide-react";
+import { Boxes, ClipboardList, Cpu, Search, TriangleAlert, UserCheck } from "lucide-react";
 
 import ActiveIssues from "@/components/ActiveIssues";
 import RecentWorkOrders, { type RecentWorkOrderRow } from "@/components/RecentWorkOrders";
@@ -357,7 +357,7 @@ export default function HomePage() {
         ) : null}
 
         {/* Summary strip. Every figure is real; two of them wait for the stream. */}
-        <StaggerItem delay={60} className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StaggerItem delay={60} className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <SummaryCard
             label={t("summary.totalAssets")}
             value={assets === null ? null : String(assets.assets.length)}
@@ -382,6 +382,18 @@ export default function HomePage() {
             value={assets === null ? null : String(openWorkOrders)}
             tone={workOrderTone}
             icon={ClipboardList}
+          />
+          <SummaryCard
+            label={t("summary.overrideRate")}
+            value={
+              issues === null
+                ? null
+                : issues.override_rate.rate === null
+                  ? t("summary.noVerdicts")
+                  : `${Math.round(issues.override_rate.rate * 100)}%`
+            }
+            tone="info"
+            icon={UserCheck}
           />
         </StaggerItem>
 
