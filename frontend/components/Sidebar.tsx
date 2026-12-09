@@ -26,9 +26,9 @@ import {
   House,
   LayoutGrid,
   Leaf,
-  Radio,
-  Smartphone,
   type LucideIcon,
+  RadioTower,
+  Smartphone,
 } from "lucide-react";
 
 import BrandMark from "@/components/BrandMark";
@@ -39,8 +39,8 @@ import type { Channel, ConnectionStatus } from "@/lib/useLiveEvents";
 export interface SidebarProps {
   /** Configured asset ids, from `GET /api/assets`. */
   assets: string[];
-  /** Live channel state; omitted on pages that hold no WebSocket. */
-  channels?: Record<Channel, ConnectionStatus>;
+  /** Live channel state, only for the channels this page subscribes to. */
+  channels?: Partial<Record<Channel, ConnectionStatus>>;
 }
 
 const CHANNEL_LABEL: Record<Channel, "conn.stream" | "conn.issues" | "conn.network"> = {
@@ -143,20 +143,20 @@ export default function Sidebar({ assets, channels }: SidebarProps) {
           />
           <NavLink
             href="/network"
-            icon={Radio}
-            label="5G & Edge"
+            icon={RadioTower}
+            label={t("nav.network")}
             active={pathname === "/network"}
           />
           <NavLink
             href="/ledger"
             icon={Leaf}
-            label="Sustainability"
+            label={t("nav.ledger")}
             active={pathname === "/ledger"}
           />
           <NavLink
             href="/phone"
             icon={Smartphone}
-            label="Technician Phone"
+            label={t("nav.phone")}
             active={pathname === "/phone"}
           />
         </div>
@@ -204,7 +204,9 @@ export default function Sidebar({ assets, channels }: SidebarProps) {
           <p className="text-xs font-medium text-slate-500">{t("nav.connections")}</p>
           <ul className="mt-2.5 space-y-2">
             {(Object.keys(channels) as Channel[]).map((channel) => {
-              const state = connectionState(channels[channel]);
+              const status = channels[channel];
+              if (status === undefined) return null;
+              const state = connectionState(status);
               return (
                 <li key={channel} className="flex items-center gap-2 text-xs">
                   <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", state.dot)} />

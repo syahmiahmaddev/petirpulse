@@ -20,6 +20,7 @@
 
 import DoseMeter from "@/components/DoseMeter";
 import StormBanner from "@/components/StormBanner";
+import StormMap from "@/components/StormMap";
 import SurgeHistory from "@/components/SurgeHistory";
 import { getStormRecommendations, getStormTriage, getSurgeHistory } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -62,6 +63,8 @@ export function StormPanel() {
       </div>
 
       <StormBanner minutesUntil={minutesUntil} actions={actions} simulated={true} />
+
+      <StormMap />
 
       {recommendations.error ? (
         <p className="text-xs text-rose-300" role="alert">

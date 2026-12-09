@@ -99,6 +99,16 @@ html {
   }
 }
 
+/* A packet travelling along a network lane. */
+@keyframes lane {
+  from {
+    left: -25%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
 .pp-rise {
   animation: pp-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

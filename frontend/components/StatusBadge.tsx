@@ -127,6 +127,15 @@ export function IssueStatusBadge({ status, theme }: { status: string; theme?: Th
   if (status === "AWAITING_TRIAL") {
     return <StatusBadge tone="info" label={t("issue.status.AWAITING_TRIAL")} glyph="◔" theme={theme} />;
   }
+  if (status === "WORK_ORDER") {
+    return <StatusBadge tone="warning" label={t("issue.status.WORK_ORDER")} theme={theme} />;
+  }
+  if (status === "MONITOR") {
+    return <StatusBadge tone="info" label={t("issue.status.MONITOR")} glyph="◔" theme={theme} />;
+  }
+  if (status === "HUMAN_REVIEW") {
+    return <StatusBadge tone="warning" label={t("issue.status.HUMAN_REVIEW")} glyph="?" theme={theme} />;
+  }
   if (status === "RESOLVED") {
     return <StatusBadge tone="ok" label={t("issue.status.RESOLVED")} theme={theme} />;
   }

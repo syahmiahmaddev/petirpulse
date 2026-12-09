@@ -26,12 +26,15 @@ import type {
   Envelope,
   IssueSummary,
   LinkStatus,
+  MaintenanceRecord,
   MessageKind,
   ReadingSummary,
   SensorStatus,
   SurgeClass,
   SurgeEventRecord,
+  TrialStartedEvent,
   TypedEnvelope,
+  VerdictReadyEvent,
   WorkOrder,
 } from "./types";
 
@@ -87,6 +90,12 @@ export interface LiveStore {
   links: Record<string, LinkStatus>;
   /** Latest byte counters. */
   bytes: ByteCounter | null;
+  /** Technician inspections saved since the page opened, newest first. */
+  maintenance: MaintenanceRecord[];
+  /** Issues with a trial in progress (TrialStarted without VerdictReady yet). */
+  trialsRunning: Record<number, boolean>;
+  /** The most recent VerdictReady frame. */
+  lastVerdict: VerdictReadyEvent | null;
 }
 
 export interface LiveEvents {
@@ -115,6 +124,9 @@ function emptyStore(): LiveStore {
     workOrders: {},
     links: {},
     bytes: null,
+    maintenance: [],
+    trialsRunning: {},
+    lastVerdict: null,
   };
 }
 
@@ -145,6 +157,10 @@ const KNOWN_KINDS = new Set<string>([
   "work_order_updated",
   "link_status",
   "byte_counter",
+  "work_order_delivered",
+  "maintenance_recorded",
+  "TrialStarted",
+  "VerdictReady",
 ]);
 
 /**
@@ -204,8 +220,24 @@ function reduceStore(store: LiveStore, type: string, data: unknown): LiveStore {
       const issue = data as IssueSummary;
       return { ...store, issues: { ...store.issues, [issue.id]: issue } };
     }
+    case "maintenance_recorded": {
+      const record = data as MaintenanceRecord;
+      const without = store.maintenance.filter((row) => row.id !== record.id);
+      return { ...store, maintenance: [record, ...without].slice(0, MAX_SURGES) };
+    }
+    case "TrialStarted": {
+      const started = data as TrialStartedEvent;
+      return { ...store, trialsRunning: { ...store.trialsRunning, [started.issue_id]: true } };
+    }
+    case "VerdictReady": {
+      const ready = data as VerdictReadyEvent;
+      const running = { ...store.trialsRunning };
+      delete running[ready.issue_id];
+      return { ...store, trialsRunning: running, lastVerdict: ready };
+    }
     case "work_order_created":
-    case "work_order_updated": {
+    case "work_order_updated":
+    case "work_order_delivered": {
       const order = data as WorkOrder;
       return { ...store, workOrders: { ...store.workOrders, [order.id]: order } };
     }

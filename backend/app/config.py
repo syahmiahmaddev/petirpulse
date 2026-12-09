@@ -20,6 +20,11 @@ class SimulationConfig(BaseModel):
     days: int = 30
     interval_minutes: int = 60
     default_speed_hours_per_second: float = 1.0
+    # How often a meter would be read if every raw sample went upstream. The
+    # simulator generates one reading per interval; the raw-byte counter counts
+    # interval_minutes * 60 / raw_sample_period_s samples for it, which is what
+    # the edge's one summary per interval replaces.
+    raw_sample_period_s: float = 10.0
 
 
 class AssetConfig(BaseModel):
@@ -111,8 +116,29 @@ class LedgerConfig(BaseModel):
     undetected_failure_assumption: str = "fault discovered at projected failure date"
 
 
+class MaintenanceConfig(BaseModel):
+    """Technician inspection records and their comparison with earlier ones."""
+
+    # |z| at or above this, against earlier records, marks a value anomalous.
+    z_threshold: float = 3.0
+    # With too few earlier records for a z-score, a change of this many percent
+    # against the previous record marks the value anomalous.
+    pct_change_threshold: float = 30.0
+    # Earlier records needed before the z-score is used.
+    min_history_for_z: int = 3
+    # Records included in the trial evidence packet.
+    packet_records: int = 5
+    # Raise an INSPECTION issue when a record is anomalous and the asset has no
+    # open issue, so SIDANG MESIN can try it.
+    raise_issue_on_anomaly: bool = True
+
+
 class StormModeConfig(BaseModel):
     forecast_lead_minutes: int = 30
+    # The building, for the storm map. Synthetic, matching the simulator's
+    # proposed site; replace with the real site when there is one.
+    site_lat: float = 3.1390
+    site_lon: float = 101.6869
 
 
 class NetworkConfig(BaseModel):
@@ -159,6 +185,7 @@ class AppConfig(BaseModel):
     trial: TrialConfig = Field(default_factory=TrialConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     ledger: LedgerConfig = Field(default_factory=LedgerConfig)
+    maintenance: MaintenanceConfig = Field(default_factory=MaintenanceConfig)
     storm_mode: StormModeConfig = Field(default_factory=StormModeConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     api: APIConfig = Field(default_factory=APIConfig)

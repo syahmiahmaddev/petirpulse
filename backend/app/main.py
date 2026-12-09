@@ -14,7 +14,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api import assets, ingest, issues, ledger, network, sim, storm, trials, work_orders
+from backend.app.api import (
+    assets,
+    ingest,
+    issues,
+    ledger,
+    maintenance,
+    network,
+    sim,
+    storm,
+    trials,
+    work_orders,
+)
 from backend.app.config import load_config
 from backend.app.db import init_db
 from backend.app.errors import register_exception_handlers
@@ -67,12 +78,12 @@ def create_app() -> FastAPI:
     )
     register_exception_handlers(application)
 
-
     @application.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "service": "core"}
 
     for router in (
+        maintenance.router,
         ingest.router,
         assets.router,
         issues.router,

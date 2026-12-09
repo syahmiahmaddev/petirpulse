@@ -19,6 +19,7 @@ from backend.app.config import AppConfig
 from backend.app.learning import reference_cases_for_packet
 from backend.app.models import Issue
 from backend.app.repositories.evidence import EvidenceRepository
+from backend.app.services.maintenance import history as maintenance_history
 
 
 class EvidenceItem(BaseModel):
@@ -60,6 +61,23 @@ def _iso(value: datetime | None) -> str | None:
     return None if value is None else _aware(value).isoformat()
 
 
+def _candidate_end(issue: Issue) -> datetime | None:
+    """The end of the edge's candidate window, in the readings' own time.
+
+    Readings are stamped with the source clock (the simulator's, in the demo),
+    while ``issue.created_at`` is the core's wall clock. Ending the packet window
+    at ``created_at`` would miss every reading whenever the two clocks differ,
+    so the candidate's own window end is used when the edge sent one.
+    """
+    raw = (issue.evidence_json or {}).get("window_end")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
 def _time_left(issue: Issue) -> tuple[int, int] | None:
     if issue.time_left_low is None or issue.time_left_high is None:
         return None
@@ -80,7 +98,7 @@ def build_packet(
     if asset is None:
         raise ValueError(f"asset {issue.asset_id!r} does not exist")
 
-    window_end = _aware(now or issue.created_at or datetime.now(UTC))
+    window_end = _aware(now or _candidate_end(issue) or issue.created_at or datetime.now(UTC))
     window_start = window_end - timedelta(days=cfg.chillersense.training_days)
     surge_since = window_end - timedelta(days=cfg.simulation.days)
     readings = repo.readings(issue.asset_id, window_start, window_end)
@@ -244,6 +262,40 @@ def build_packet(
                 }
                 for trial in earlier_trials[:5]
             ],
+        },
+    )
+    inspections = maintenance_history(session, issue.asset_id, cfg.maintenance.packet_records)
+    add(
+        "inspections",
+        "Latest technician inspections on site, newest last, each compared with the "
+        "asset's earlier inspections when it was saved (status, flagged fields, z or % change).",
+        {
+            "records": [
+                {
+                    "recorded_at": _iso(row.recorded_at),
+                    "technician": row.technician,
+                    "condition": row.condition,
+                    "action_taken": row.action_taken,
+                    "vibration_mm_s": row.vibration_mm_s,
+                    "temp_c": row.temp_c,
+                    "current_a": row.current_a,
+                    "notes": row.notes[:280],
+                    "comparison_status": (row.comparison_json or {}).get("status"),
+                    "flagged_fields": (row.comparison_json or {}).get("flagged_fields", []),
+                    "condition_worsened": (row.comparison_json or {}).get("condition_worsened"),
+                    "findings": {
+                        name: {
+                            key: finding.get(key)
+                            for key in ("method", "mean", "z", "previous", "pct_change")
+                        }
+                        for name, finding in (
+                            (row.comparison_json or {}).get("findings") or {}
+                        ).items()
+                    },
+                }
+                for row in inspections
+            ],
+            "count": len(inspections),
         },
     )
     add(

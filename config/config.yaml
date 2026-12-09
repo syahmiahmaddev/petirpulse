@@ -3,6 +3,10 @@ simulation:
   days: 30
   interval_minutes: 60
   default_speed_hours_per_second: 1
+  # ASSUMPTION: a building power meter polled every 10 s (Modbus). Only the
+  # raw-byte counter uses it: it is what streaming every sample would cost,
+  # against the edge's one summary per interval (5G panel, FR-NET-02).
+  raw_sample_period_s: 10
 
 assets:
   CH-1: {type: chiller, rated_kw: 350, criticality: 0.9, age_years: 12, spd: SPD-1, exposure_weight: 1.0}   # proposed
@@ -75,13 +79,26 @@ llm:
   # OPEN ITEM: provider and model (SRS open item 3)
 
 ledger:
-  grid_emission_factor_kg_per_kwh: null   # OPEN ITEM: set with source and year before demo
-  emission_factor_source: null
-  emission_factor_year: null
+  # Peninsular Malaysia grid emission factor, 2024 (provisional), Energy
+  # Commission (Suruhanjaya Tenaga), "Grid Emission Factor (GEF) in Malaysia,
+  # 2022-2024", published 23-02-2026: 0.740 Gg CO2e/GWh = 0.740 kg CO2e/kWh.
+  grid_emission_factor_kg_per_kwh: 0.740
+  emission_factor_source: "Suruhanjaya Tenaga, GEF in Malaysia 2022-2024 (provisional), Peninsular"
+  emission_factor_year: 2024
   undetected_failure_assumption: "fault discovered at projected failure date"
+
+maintenance:
+  z_threshold: 3.0
+  pct_change_threshold: 30.0
+  min_history_for_z: 3
+  packet_records: 5
+  raise_issue_on_anomaly: true
 
 storm_mode:
   forecast_lead_minutes: 30
+  # Synthetic building location (no real address), same as the simulator's.
+  site_lat: 3.1390
+  site_lon: 101.6869
 
 network:
   link_update_seconds: 5

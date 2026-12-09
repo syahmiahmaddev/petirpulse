@@ -602,23 +602,19 @@ def test_simulator_controls_are_rate_limited(
 def test_trial_endpoint_refuses_while_the_flag_is_off(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FR-TR-11 / Phase 3 scope: AWAITING_TRIAL + 409 until TRIAL_ENABLED."""
-    monkeypatch.delenv("TRIAL_ENABLED", raising=False)
+    """FR-TR-11: with TRIAL_ENABLED off the issue stays AWAITING_TRIAL and the start is 409."""
+    monkeypatch.setenv("TRIAL_ENABLED", "false")
     issue_id = create_fixed_ready_issue(client)
     body = assert_error_object(client.post(f"/api/issues/{issue_id}/trial"), 409, "trial_disabled")
     assert body["error"]["details"] == {"issue_id": issue_id}
-    assert_error_object(client.get("/api/trials/1"), 404, "not_found")
-
-    # With the flag on there is still no orchestrator: say so, never pretend.
-    monkeypatch.setenv("TRIAL_ENABLED", "true")
-    assert_error_object(client.post(f"/api/issues/{issue_id}/trial"), 501, "not_implemented")
+    assert_error_object(client.get("/api/trials/1"), 404, "trial_not_found")
     assert client.get(f"/api/issues/{issue_id}").json()["trials"] == []
 
 
 def test_trial_endpoint_is_rate_limited(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("TRIAL_ENABLED", raising=False)
+    monkeypatch.setenv("TRIAL_ENABLED", "false")
     issue_id = create_fixed_ready_issue(client)
     trial_rate_limit.reset()
     limit = load_config().api.rate_limit_requests_per_minute

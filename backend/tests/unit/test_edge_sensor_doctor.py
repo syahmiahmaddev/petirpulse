@@ -195,3 +195,28 @@ def test_one_live_asset_keeps_the_node_from_being_silent(cfg: Any) -> None:
     tracker.feed(reading(asset_id="PU-2", node_id="node-pu", ts=at(600), source_ts=at(600)))
     # PU-1 is long overdue but PU-2 reported: this is a sensor gap, not a dead link.
     assert tracker.silent_nodes(at(601), 60) == {}
+
+
+def test_switchboard_without_a_vibration_meter_stays_trusted() -> None:
+    """SB-1 has no rotating load: no vibration value is not a sensor fault."""
+    from datetime import timedelta
+
+    from backend.app.config import load_config
+    from backend.edge.sensor_doctor import SensorDoctorTracker
+
+    tracker = SensorDoctorTracker(cfg=load_config())
+    for hour in range(6):
+        ts = T0 + timedelta(hours=hour)
+        check = tracker.feed(
+            reading(
+                asset_id="SB-1",
+                node_id="node-sb1",
+                ts=ts,
+                source_ts=ts,
+                power_kw=120.0 + hour,
+                vibration_mm_s=None,
+                temp_c=31.0 + hour * 0.1,
+            )
+        )
+    assert "vibration_mm_s" not in check.trust
+    assert all(value == "TRUSTED" for value in check.trust.values())

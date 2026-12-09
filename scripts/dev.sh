@@ -4,7 +4,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-PYTHON_BIN="${ROOT_DIR}/backend/.venv/Scripts/python.exe"
+# The venv's interpreter lives in bin/ on macOS and Linux, Scripts/ on Windows.
+PYTHON_BIN="${ROOT_DIR}/backend/.venv/bin/python"
+if [[ ! -x "$PYTHON_BIN" ]]; then
+  PYTHON_BIN="${ROOT_DIR}/backend/.venv/Scripts/python.exe"
+fi
 if [[ ! -x "$PYTHON_BIN" ]]; then
   PYTHON_BIN="python3"
 fi

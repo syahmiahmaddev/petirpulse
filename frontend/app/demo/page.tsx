@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
 import AppShell, { PageHeader } from "@/components/AppShell";
+import PhoneQr from "@/components/PhoneQr";
+
+import Autopilot from "./Autopilot";
 import { API_URL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { ClockPanel, FaultPanel, LinkPanel, ScenarioPanel } from "./DemoControls";
@@ -47,6 +50,11 @@ export default function DemoPage() {
         >
           <p className="max-w-3xl text-xs text-slate-500">{t("demo.simTagHint")}</p>
         </PageHeader>
+
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <Autopilot />
+          <PhoneQr inline />
+        </div>
 
         <ClockPanel />
         <ScenarioPanel />

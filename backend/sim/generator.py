@@ -147,6 +147,12 @@ class SimConfig:
     link_update_seconds: int
     flatline_tolerance: float
     tz: str = "Asia/Kuala_Lumpur"
+    # The edge's baseline training period (chillersense.training_days). The
+    # simulator does not use it; /state reports it so the demo console can start
+    # a fault after the baseline has learned normal behaviour.
+    training_days: int = 14
+    # Raw samples one generated reading stands for (see simulation.raw_sample_period_s).
+    raw_samples_per_reading: int = 1
 
     @classmethod
     def from_app_config(cls, cfg: Any) -> SimConfig:
@@ -171,6 +177,11 @@ class SimConfig:
             network_nodes=tuple(cfg.network.nodes),
             link_update_seconds=max(1, int(cfg.network.link_update_seconds)),
             flatline_tolerance=float(cfg.sensor_doctor.flatline_tolerance),
+            training_days=int(cfg.chillersense.training_days),
+            raw_samples_per_reading=max(
+                1,
+                round(cfg.simulation.interval_minutes * 60 / cfg.simulation.raw_sample_period_s),
+            ),
         )
 
     @property

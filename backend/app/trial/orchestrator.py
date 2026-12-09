@@ -139,6 +139,20 @@ def _budget_s(cfg: AppConfig) -> float:
     return trial.per_call_timeout_s * (1 + max(0, trial.retries_per_call)) + 1.0
 
 
+UNTRUSTED_IN_PACKET_REASON = "SensorDoctor marks a sensor on this asset UNTRUSTED."
+
+
+def _untrusted_sensor_evidence(packet: Any) -> list[str]:
+    """Evidence ids of sensor-health items that list an UNTRUSTED sensor."""
+    ids: list[str] = []
+    for item in packet.items:
+        if item.section != "sensor_health":
+            continue
+        sensors = item.data.get("sensors") or []
+        if any(sensor.get("trust") == "UNTRUSTED" for sensor in sensors):
+            ids.append(item.id)
+    return ids
+
 async def _timed(
     role: str,
     awaitable: Awaitable[AgentRun[Any]],
@@ -319,6 +333,16 @@ async def run_trial(
         reasons=[WITNESS_UNAVAILABLE_REASON],
         evidence_ids=[],
     )
+    untrusted_ids = _untrusted_sensor_evidence(packet)
+    if untrusted_ids and witness_for_decide.trust != "UNTRUSTED":
+        # FR-TR-09 / FR-SD-09: SensorDoctor's own record outranks the Witness. If
+        # the packet shows an UNTRUSTED sensor, the case goes to a human even when
+        # the Witness (or a mock) says the data looks fine.
+        witness_for_decide = Witness(
+            trust="UNTRUSTED",
+            reasons=[UNTRUSTED_IN_PACKET_REASON],
+            evidence_ids=untrusted_ids,
+        )
 
     judge_outcome = await _timed(
         "JUDGE",

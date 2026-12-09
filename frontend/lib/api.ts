@@ -17,6 +17,9 @@ import type {
   IssueDetail,
   IssuesResponse,
   LedgerResponse,
+  MaintenanceCreate,
+  MaintenanceList,
+  MaintenanceRecord,
   NetworkResponse,
   SimClock,
   SimClockRequest,
@@ -29,10 +32,14 @@ import type {
   StormForecast,
   StormRecommendationsResponse,
   StormTriageResponse,
+  StrikeMap,
   SurgeHistoryResponse,
   TimelineResponse,
   Trial,
+  TrialStartResult,
   WorkOrder,
+  WorkOrderDelivery,
+  WorkOrderList,
   WorkOrderState,
 } from "./types";
 
@@ -160,13 +167,14 @@ export function getTrial(trialId: number, signal?: AbortSignal): Promise<Trial> 
 }
 
 /**
- * TDD 7.1 / FR-TR-14: re-run a trial for an issue.
+ * TDD 7.1 / FR-TR-14: run (or re-run) SIDANG MESIN for an issue.
  *
- * Answers 409 while `TRIAL_ENABLED` is false and 501 until Phase 6 wires the
- * orchestrator; both surface as `ApiError` rather than a fake success.
+ * Waits for the four agents and the deterministic decision, so it can take
+ * several seconds. 409 when `TRIAL_ENABLED` is off or a trial is already
+ * running, 503 when no LLM provider is configured; both surface as `ApiError`.
  */
-export function postTrial(issueId: number): Promise<Trial> {
-  return request<Trial>(`/api/issues/${issueId}/trial`, { method: "POST" });
+export function postTrial(issueId: number): Promise<TrialStartResult> {
+  return request<TrialStartResult>(`/api/issues/${issueId}/trial`, { method: "POST" });
 }
 
 // -- work orders ----------------------------------------------------------
@@ -182,7 +190,7 @@ export function createWorkOrder(
   });
 }
 
-/** TDD 7.1: read one work order. There is no list endpoint. */
+/** TDD 7.1: read one work order. */
 export function getWorkOrder(workOrderId: number, signal?: AbortSignal): Promise<WorkOrder> {
   return request<WorkOrder>(`/api/work-orders/${workOrderId}`, { signal });
 }
@@ -237,9 +245,53 @@ export function getSurgeHistory(
   return request<SurgeHistoryResponse>(`/api/storm/surges${suffix}`, { signal });
 }
 
+// -- technician inspections ---------------------------------------------------
+
+/** Save one inspection; the API compares it with the asset's earlier records. */
+export function postMaintenance(
+  assetId: string,
+  body: MaintenanceCreate,
+): Promise<MaintenanceRecord> {
+  return request<MaintenanceRecord>(`/api/assets/${encodeURIComponent(assetId)}/maintenance`, {
+    method: "POST",
+    body,
+  });
+}
+
+/** One asset's inspection history, newest first. */
+export function getMaintenance(
+  assetId: string,
+  signal?: AbortSignal,
+  limit = 50,
+): Promise<MaintenanceList> {
+  return request<MaintenanceList>(
+    `/api/assets/${encodeURIComponent(assetId)}/maintenance?limit=${limit}`,
+    { signal },
+  );
+}
+
+// -- phone ------------------------------------------------------------------
+
+/** Work orders still to be worked on, newest first. */
+export function getWorkOrders(signal?: AbortSignal, active = true): Promise<WorkOrderList> {
+  return request<WorkOrderList>(`/api/work-orders?active=${active}`, { signal });
+}
+
+/** FR-NET-07: the phone confirms receipt; the first call stamps `sent_at`. */
+export function postWorkOrderDelivered(workOrderId: number): Promise<WorkOrderDelivery> {
+  return request<WorkOrderDelivery>(`/api/work-orders/${workOrderId}/delivered`, {
+    method: "POST",
+  });
+}
+
+/** FR-STM-03: recent strikes placed around the building. */
+export function getStrikeMap(signal?: AbortSignal): Promise<StrikeMap> {
+  return request<StrikeMap>("/api/storm/strikes", { signal });
+}
+
 // -- ledger ---------------------------------------------------------------
 
-/** FR-SUS-01..03: a labelled stub until Phase 7 — never zeros. */
+/** FR-SUS-01..03: estimated benefits, every figure labelled and sourced. */
 export function getLedger(signal?: AbortSignal): Promise<LedgerResponse> {
   return request<LedgerResponse>("/api/ledger", { signal });
 }

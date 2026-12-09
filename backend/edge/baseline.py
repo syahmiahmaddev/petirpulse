@@ -216,8 +216,21 @@ class ChillerSenseTracker:
             self._first_day = day
         return (day - self._first_day).days
 
-    def feed(self, reading: RawReading, power_trusted: bool) -> ChillerResult:
-        """Score one reading; train, then detect (FR-CS-01..08)."""
+    def feed(
+        self,
+        reading: RawReading,
+        power_trusted: bool,
+        vibration_trusted: bool | None = None,
+    ) -> ChillerResult:
+        """Score one reading; train, then detect (FR-CS-01..08).
+
+        Power and vibration are judged separately: a pump whose power meter has
+        dropped out still has a trustworthy vibration sensor, and bearing wear
+        on it must still be caught (AT-09). ``vibration_trusted`` defaults to
+        ``power_trusted`` for callers that only know one status.
+        """
+        if vibration_trusted is None:
+            vibration_trusted = power_trusted
         cs = self.cfg.chillersense
         day = self._day_index(reading.ts)
         previous_occupancy = self._previous_occupancy
@@ -261,7 +274,7 @@ class ChillerSenseTracker:
             totals.residual_sum += residual
             totals.count += 1
 
-        if power_trusted and not reading.startup_flag and reading.vibration_mm_s is not None:
+        if vibration_trusted and not reading.startup_flag and reading.vibration_mm_s is not None:
             self._vibration_window.append(reading.vibration_mm_s)
             while len(self._vibration_window) > self._vibration_window_len():
                 self._vibration_window.popleft()

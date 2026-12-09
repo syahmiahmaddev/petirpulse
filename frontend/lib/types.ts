@@ -40,7 +40,13 @@ export type Disposition = "WORK_ORDER" | "MONITOR" | "HUMAN_REVIEW";
  * `AWAITING_TRIAL` is the only open status until Phase 6; `RESOLVED` and
  * `REJECTED` are the closed ones (`repositories/ops.py`).
  */
-export type IssueStatus = "AWAITING_TRIAL" | "RESOLVED" | "REJECTED";
+export type IssueStatus =
+  | "AWAITING_TRIAL"
+  | "WORK_ORDER"
+  | "MONITOR"
+  | "HUMAN_REVIEW"
+  | "RESOLVED"
+  | "REJECTED";
 
 /** SPD status computed by the backend from the configured thresholds. */
 export type SpdStatus = "OK" | "WARNING" | "CRITICAL" | "UNKNOWN";
@@ -140,9 +146,33 @@ export interface MessagePayloads {
   work_order_updated: WorkOrder;
   link_status: LinkStatus;
   byte_counter: ByteCounter;
+  work_order_delivered: WorkOrderDelivery;
+  maintenance_recorded: MaintenanceRecord;
+  TrialStarted: TrialStartedEvent;
+  VerdictReady: VerdictReadyEvent;
 }
 
 export type MessageKind = keyof MessagePayloads;
+
+/** `/ws/issues` `TrialStarted`: a trial began for an issue. */
+export interface TrialStartedEvent {
+  issue_id: number;
+  asset_id: string;
+  trial_id?: number | null;
+}
+
+/** `/ws/issues` `VerdictReady`: a trial finished. */
+export interface VerdictReadyEvent {
+  issue_id: number;
+  asset_id: string;
+  trial_id: number;
+  disposition: Disposition;
+  review_flag: boolean;
+  cached: boolean;
+  mock: boolean;
+  verdict: Verdict | null;
+  work_order_id: number | null;
+}
 
 /** Envelope narrowed by its `type` — handy for exhaustive switches. */
 export type TypedEnvelope<K extends MessageKind = MessageKind> = {
@@ -251,6 +281,13 @@ export interface IssueSummary {
   time_left_days: TimeLeftDays;
   review_flag: boolean;
   verdict: Verdict | null;
+  /** The latest trial's disposition, or null before any trial. */
+  disposition?: Disposition | null;
+  trial_id?: number | null;
+  /** True when the verdict came from the offline cache (FR-TR-11). */
+  cached?: boolean;
+  /** True when the verdict came from the mock LLM provider. */
+  mock?: boolean;
   recommended_action: string | null;
   created_at: string;
   updated_at: string;
@@ -264,10 +301,26 @@ export interface IssueSummary {
 export interface Verdict {
   cause: VerdictCause;
   confidence: number;
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  reason: string;
+  actions: string[];
+  /** `[low, high]` days, or null when the judge gave no range. */
+  time_left_days: [number, number] | null;
+  needs_human_confirmation: boolean;
+}
+
+/** `POST /api/issues/{id}/trial`: the outcome of one SIDANG MESIN run. */
+export interface TrialStartResult {
+  trial_id: number;
+  issue_id: number;
   disposition: Disposition;
-  time_left_days: TimeLeftDays | null;
-  evidence_ids: string[];
-  summary: string;
+  review_flag: boolean;
+  cached: boolean;
+  mock: boolean;
+  verdict: Verdict | null;
+  work_order_id: number | null;
+  ticket_ids: number[];
+  error: string | null;
 }
 
 export interface OverrideRate {
@@ -447,6 +500,102 @@ export interface LedgerResponse {
   emission_factor: LedgerEmissionFactor;
 }
 
+// -- REST: maintenance (technician inspections) ----------------------------
+
+export type InspectionCondition = "GOOD" | "FAIR" | "POOR";
+export type InspectionAction = "INSPECTED" | "CLEANED" | "ADJUSTED" | "REPAIRED" | "REPLACED_PART";
+export type InspectionField = "vibration_mm_s" | "temp_c" | "current_a";
+
+export interface InspectionFinding {
+  value: number;
+  history: number;
+  method: "first" | "pct_change" | "z_score";
+  mean: number | null;
+  std: number | null;
+  z: number | null;
+  previous: number | null;
+  pct_change: number | null;
+  flagged: boolean;
+}
+
+export interface InspectionComparison {
+  status: "FIRST_RECORD" | "NORMAL" | "ANOMALOUS";
+  flagged_fields: InspectionField[];
+  previous_condition: InspectionCondition | null;
+  condition_worsened: boolean;
+  severity: number;
+  findings: Partial<Record<InspectionField, InspectionFinding>>;
+  records_compared: number;
+  thresholds: { z: number; pct_change: number; min_history_for_z: number };
+}
+
+export interface MaintenanceRecord {
+  id: number;
+  asset_id: string;
+  work_order_id: number | null;
+  issue_id: number | null;
+  technician: string;
+  vibration_mm_s: number | null;
+  temp_c: number | null;
+  current_a: number | null;
+  condition: InspectionCondition;
+  action_taken: InspectionAction;
+  notes: string;
+  comparison: InspectionComparison;
+  recorded_at: string;
+  /** Only on the POST response and the live frame. */
+  issue_created?: boolean;
+}
+
+export interface MaintenanceCreate {
+  technician: string;
+  condition: InspectionCondition;
+  action_taken: InspectionAction;
+  notes?: string;
+  vibration_mm_s?: number | null;
+  temp_c?: number | null;
+  current_a?: number | null;
+  work_order_id?: number | null;
+}
+
+export interface MaintenanceList {
+  records: MaintenanceRecord[];
+  count: number;
+}
+
+// -- REST: work orders (phone) ---------------------------------------------
+
+export interface WorkOrderList {
+  work_orders: WorkOrder[];
+  count: number;
+}
+
+/** `POST /api/work-orders/{id}/delivered` and the `work_order_delivered` frame. */
+export interface WorkOrderDelivery extends WorkOrder {
+  delivery_s: number | null;
+  delivery_target_s: number;
+}
+
+// -- REST: storm map ---------------------------------------------------------
+
+export interface StrikePoint {
+  ts: string;
+  lat: number;
+  lon: number;
+  distance_km: number;
+  strength_ka: number;
+  east_km: number;
+  north_km: number;
+}
+
+export interface StrikeMap {
+  site: { lat: number; lon: number };
+  correlation_radius_km: number;
+  strikes: StrikePoint[];
+  count: number;
+  simulated: boolean;
+}
+
 // -- REST: network ---------------------------------------------------------
 
 export interface NetworkNode {
@@ -536,6 +685,8 @@ export interface SimState {
     days: number;
     interval_minutes: number;
     power_factor: number;
+    /** The edge's baseline training period; faults should start after it. */
+    training_days?: number;
   };
 }
 
@@ -575,15 +726,8 @@ export interface SimRepairResponse {
 
 // -- REST: trials (Phase 6) ------------------------------------------------
 
-export interface TrialVerdict {
-  cause: VerdictCause;
-  confidence: number;
-  priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  reason: string;
-  actions: string[];
-  time_left_days: number | null;
-  needs_human_confirmation: boolean;
-}
+/** The verdict stored on a trial; the same shape as `Verdict`. */
+export type TrialVerdict = Verdict;
 
 export interface Trial {
   trial_id: number;
