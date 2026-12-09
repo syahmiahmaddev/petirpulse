@@ -27,6 +27,67 @@ _WAIT_HINT = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s", re.IGNORECASE)
 _WAIT_MARGIN_S = 1.0
 
 
+# Free tiers limit tokens per minute (Groq gpt-oss: 8000). A four-agent trial
+# needs more than that, so the calls are paced on our side: each call waits
+# until the last minute's usage leaves room for it, instead of being rejected.
+PACING_WINDOW_S = 60.0
+# chars per token when estimating a request before it is sent (JSON-heavy text).
+_CHARS_PER_TOKEN = 3.2
+
+
+class TokenPacer:
+    """Sliding one-minute token budget shared by every call to one model."""
+
+    def __init__(self, tokens_per_minute: int) -> None:
+        self.limit = tokens_per_minute
+        self._spent: list[tuple[float, int]] = []
+        self._lock = asyncio.Lock()
+
+    def _used(self, now: float) -> int:
+        self._spent = [(t, n) for t, n in self._spent if now - t < PACING_WINDOW_S]
+        return sum(n for _, n in self._spent)
+
+    async def reserve(self, tokens: int) -> int:
+        """Wait until ``tokens`` fit in the last minute's budget; returns its slot."""
+        tokens = min(tokens, self.limit)
+        async with self._lock:
+            while True:
+                now = time.monotonic()
+                if self._used(now) + tokens <= self.limit:
+                    self._spent.append((now, tokens))
+                    return len(self._spent) - 1
+                oldest = self._spent[0][0]
+                await asyncio.sleep(max(0.5, PACING_WINDOW_S - (now - oldest) + 0.5))
+
+    def settle(self, estimated: int, actual: int) -> None:
+        """Replace an estimate with what the provider reported it used.
+
+        ``actual`` 0 releases the reservation: a call that was refused or never
+        reached the provider spent nothing.
+        """
+        for index in range(len(self._spent) - 1, -1, -1):
+            when, tokens = self._spent[index]
+            if tokens == min(estimated, self.limit):
+                if actual <= 0:
+                    del self._spent[index]
+                else:
+                    self._spent[index] = (when, actual)
+                return
+
+
+_PACERS: dict[tuple[str, str], TokenPacer] = {}
+
+
+def pacer_for(base_url: str, model: str, tokens_per_minute: int | None) -> TokenPacer | None:
+    if not tokens_per_minute:
+        return None
+    key = (base_url, model)
+    pacer = _PACERS.get(key)
+    if pacer is None or pacer.limit != tokens_per_minute:
+        pacer = _PACERS[key] = TokenPacer(tokens_per_minute)
+    return pacer
+
+
 def _wait_hint_s(text: str) -> float:
     """Seconds the provider asked us to wait, from its 429 message (0 if none)."""
     match = _WAIT_HINT.search(text or "")
@@ -59,6 +120,8 @@ class OpenAICompatibleProvider:
         temperature: float = 0.1,
         max_retries: int = 1,
         reasoning_effort: str | None = None,
+        tokens_per_minute: int | None = None,
+        output_token_reserve: int = 800,
     ) -> None:
         if not api_key:
             raise LLMProviderError("LLM_API_KEY is not configured")
@@ -75,6 +138,8 @@ class OpenAICompatibleProvider:
         # For reasoning models (gpt-oss on Groq): "low" spends far fewer output
         # tokens, which keeps a four-agent trial inside a free-tier token limit.
         self.reasoning_effort = reasoning_effort or None
+        self.output_token_reserve = output_token_reserve
+        self.pacer = pacer_for(self.base_url, self.model, tokens_per_minute)
         self.max_retries = max_retries
         self.name = "openai_compatible"
 
@@ -112,6 +177,22 @@ class OpenAICompatibleProvider:
         }
         if self.reasoning_effort:
             body["reasoning_effort"] = self.reasoning_effort
+        estimate = (
+            int((len(system) + len(user) + len(json.dumps(json_schema))) / _CHARS_PER_TOKEN)
+            + self.output_token_reserve
+        )
+        if self.pacer is not None:
+            await self.pacer.reserve(estimate)
+        try:
+            return await self._complete(body, estimate, timeout)
+        except BaseException:
+            if self.pacer is not None:
+                self.pacer.settle(estimate, 0)
+            raise
+
+    async def _complete(
+        self, body: dict[str, Any], estimate: int, timeout: float
+    ) -> tuple[dict[str, Any], LLMUsage]:
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -179,6 +260,12 @@ class OpenAICompatibleProvider:
             raise LLMProviderError("LLM provider returned a non-object JSON value")
 
         usage_block = data.get("usage") or {}
+        if self.pacer is not None:
+            self.pacer.settle(
+                estimate,
+                int(usage_block.get("prompt_tokens") or 0)
+                + int(usage_block.get("completion_tokens") or 0),
+            )
         usage = LLMUsage(
             model=str(data.get("model") or self.model),
             tokens_in=int(usage_block.get("prompt_tokens") or 0),

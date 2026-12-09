@@ -22,7 +22,9 @@ from backend.app.repositories.evidence import EvidenceRepository
 from backend.app.services.maintenance import history as maintenance_history
 
 # Newest reading summaries copied into the packet, so agents see raw values too.
-LATEST_READINGS = 6
+LATEST_READINGS = 4
+# Most recent surge events listed one by one; the totals cover every event.
+PACKET_SURGE_EVENTS = 8
 
 
 class EvidenceItem(BaseModel):
@@ -230,8 +232,12 @@ def build_packet(
                     "dose_increment": event.dose_increment,
                     "start_cmd": event.start_cmd,
                 }
-                for event in surges[:20]
+                for event in surges[:PACKET_SURGE_EVENTS]
             ],
+            "counts": {
+                surge_class: sum(1 for event in surges if event.surge_class == surge_class)
+                for surge_class in sorted({event.surge_class for event in surges})
+            },
             "asset_dose": dose.dose if dose else None,
             "spd_consumed_pct": dose.spd_consumed_pct if dose else None,
         },

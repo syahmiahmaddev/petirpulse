@@ -119,3 +119,47 @@ async def test_rate_limit_waits_as_long_as_the_provider_asks(monkeypatch: pytest
     assert payload == {"a": 1}
     assert slept == [pytest.approx(21.5)]
     assert sent[0]["reasoning_effort"] == "low"
+
+
+@pytest.mark.asyncio
+async def test_pacer_waits_for_room_in_the_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.trial.llm import openai_compatible as module
+
+    clock = {"now": 1000.0}
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+        clock["now"] += seconds
+
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(module.asyncio, "sleep", fake_sleep)
+    pacer = module.TokenPacer(8000)
+    await pacer.reserve(4000)
+    await pacer.reserve(3500)
+    assert slept == []
+    await pacer.reserve(3000)  # would exceed 8000: waits for the first to age out
+    assert len(slept) == 1 and slept[0] >= 59
+
+
+@pytest.mark.asyncio
+async def test_a_failed_call_gives_its_tokens_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from backend.app.trial.llm import openai_compatible as module
+
+    async def refuse(self, body, headers, timeout):
+        raise httpx.ConnectError("refused")
+
+    async def no_sleep(seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(module.OpenAICompatibleProvider, "_post_chat", refuse)
+    monkeypatch.setattr(module.asyncio, "sleep", no_sleep)
+    module._PACERS.clear()
+    provider = module.OpenAICompatibleProvider(
+        api_key="k", base_url="https://y", model="m", tokens_per_minute=8000
+    )
+    with pytest.raises(module.LLMProviderError):
+        await provider.complete_json("s", "u", {}, 1.0)
+    assert provider.pacer is not None and provider.pacer._used(module.time.monotonic()) == 0

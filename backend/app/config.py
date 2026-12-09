@@ -97,6 +97,9 @@ class TrialConfig(BaseModel):
     # inspection, the evidence is too thin for an automatic decision: the trial
     # goes to HUMAN_REVIEW whatever the Judge says.
     min_evidence_readings: int = 24
+    # When neither the AI judge nor the cache gives a verdict, show one from
+    # fixed rules over the packet, labelled, always sent to a person.
+    rules_fallback: bool = False
     temperature: float = 0.1
     max_trials_per_hour: int = 30
     reference_cases_k: int = 3
@@ -113,6 +116,10 @@ class LLMConfig(BaseModel):
     model_env: str = "LLM_MODEL"
     # Sent as ``reasoning_effort`` to reasoning models; empty to leave it out.
     reasoning_effort: str | None = None
+    # Provider token limit per minute; calls are paced to stay under it.
+    tokens_per_minute: int | None = None
+    # Output tokens assumed per call when estimating a request before sending it.
+    output_token_reserve: int = 800
 
 
 class LedgerConfig(BaseModel):

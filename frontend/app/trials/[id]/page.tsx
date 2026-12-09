@@ -29,6 +29,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import AppShell, { PageHeader } from "@/components/AppShell";
 import { ProvenanceTag } from "@/components/StatusBadge";
+import { RULES_FALLBACK } from "@/components/TrialResult";
 import { ApiError, getAsset, getIssue, getTrial } from "@/lib/api";
 import { t, tKey } from "@/lib/i18n";
 import type { AssetDetail, IssueDetail, Trial } from "@/lib/types";
@@ -466,6 +467,11 @@ export default function TrialPage() {
               <>
                 {trial.cached ? <ProvenanceTag kind="cached" /> : null}
                 {trial.mock ? <ProvenanceTag kind="mock" /> : null}
+                {trial.model === RULES_FALLBACK ? (
+                  <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 text-xs text-amber-200">
+                    {t("trial.rulesTag")}
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setPlay((value) => value + 1)}
@@ -545,6 +551,11 @@ export default function TrialPage() {
                       }
                     />
                   </dl>
+                  {trial.model === RULES_FALLBACK ? (
+                    <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+                      {t("trial.rulesNote")} {trial.error ? `(${trial.error.slice(0, 240)})` : null}
+                    </p>
+                  ) : null}
                   {needsPerson ? (
                     <p className="flex items-center gap-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
                       <CircleAlert aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={2} />

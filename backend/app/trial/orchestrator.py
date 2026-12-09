@@ -54,7 +54,9 @@ from backend.app.trial.agents import (
 )
 from backend.app.trial.cache import VerdictCache
 from backend.app.trial.decide import decide
+from backend.app.trial.llm import mock_reasoning
 from backend.app.trial.llm.base import LLMProvider, LLMUsage
+from backend.app.trial.llm.openai_compatible import PACING_WINDOW_S
 from backend.app.trial.packet import EvidencePacket, build_packet
 from backend.app.trial.schemas import (
     AgentFailure,
@@ -69,6 +71,8 @@ logger = logging.getLogger(__name__)
 
 WITNESS_UNAVAILABLE_REASON = "Sensor Witness unavailable"
 NO_CACHED_VERDICT = "no cached verdict"
+# Prefix of ``error`` (and the stored model name) for a rules-fallback verdict.
+RULES_FALLBACK = "rules fallback"
 
 
 class TrialRateLimitError(RuntimeError):
@@ -136,7 +140,11 @@ def _elapsed_ms(started: float) -> float:
 def _budget_s(cfg: AppConfig) -> float:
     """Wall-clock guard per agent in case a provider ignores its own timeout."""
     trial = cfg.trial
-    return trial.per_call_timeout_s * (1 + max(0, trial.retries_per_call)) + 1.0
+    budget = trial.per_call_timeout_s * (1 + max(0, trial.retries_per_call)) + 1.0
+    # Paced calls may first wait up to a minute for the provider's token budget.
+    if cfg.llm.tokens_per_minute:
+        budget += PACING_WINDOW_S * (1 + max(0, trial.retries_per_call))
+    return budget
 
 
 UNTRUSTED_IN_PACKET_REASON = "SensorDoctor marks a sensor on this asset UNTRUSTED."
@@ -382,13 +390,27 @@ async def run_trial(
             verdict = entry.verdict
             cached = True
 
-    if verdict is not None and failures:
+    rules_fallback = False
+    if verdict is None and trial_cfg.rules_fallback:
+        # Last resort: no live and no cached verdict. Fixed rules read this
+        # asset's packet and propose a cause, labelled as such; a person always
+        # decides (HUMAN_REVIEW) and nothing is created from it.
+        proposal = mock_reasoning.answer("JUDGE", packet.as_json())
+        if proposal is not None:
+            verdict = Verdict.model_validate(proposal)
+            rules_fallback = True
+
+    if verdict is not None and failures and not rules_fallback:
         verdict = _cap_confidence(verdict, trial_cfg.missing_agent_confidence_cap)
 
     if verdict is None:
         disposition = Disposition.HUMAN_REVIEW
         review_flag = True
         error: str | None = NO_CACHED_VERDICT
+    elif rules_fallback:
+        disposition = Disposition.HUMAN_REVIEW
+        review_flag = True
+        error = f"{RULES_FALLBACK}: " + ("; ".join(failure_notes) or NO_CACHED_VERDICT)
     elif witness_failed:
         disposition = Disposition.HUMAN_REVIEW
         review_flag = True
@@ -404,7 +426,7 @@ async def run_trial(
 
     work_order_id: int | None = None
     ticket_ids: tuple[int, ...] = ()
-    if verdict is not None and not cached and not witness_failed:
+    if verdict is not None and not cached and not witness_failed and not rules_fallback:
         work_order_id, ticket_ids = await _apply_side_effects_async(
             session, issue, verdict, disposition, provider=provider, cfg=cfg
         )
@@ -416,7 +438,7 @@ async def run_trial(
     total_in = sum(_usage_of(outcome).tokens_in for outcome in all_outcomes)
     total_out = sum(_usage_of(outcome).tokens_out for outcome in all_outcomes)
     judge_model = judge_outcome.run.usage.model if judge_outcome.run is not None else ""
-    model = judge_model or provider.model
+    model = RULES_FALLBACK if rules_fallback else (judge_model or provider.model)
     mock = bool(getattr(provider, "is_mock", False))
 
     trial = TrialRepository(session).create(

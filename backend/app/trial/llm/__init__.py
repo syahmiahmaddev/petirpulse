@@ -33,4 +33,6 @@ def build_provider(cfg: AppConfig) -> LLMProvider:
         temperature=cfg.trial.temperature,
         max_retries=int(getattr(cfg.trial, "retries_per_call", 1)),
         reasoning_effort=cfg.llm.reasoning_effort,
+        tokens_per_minute=cfg.llm.tokens_per_minute,
+        output_token_reserve=cfg.llm.output_token_reserve,
     )
