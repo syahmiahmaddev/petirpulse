@@ -18,7 +18,9 @@ PROMPT_VERSION = "v1"
 
 
 def _json(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True)
+    # Compact JSON keeps the prompt inside provider token limits while
+    # preserving all evidence fields (TR-AI-06, TR-SEC-08).
+    return json.dumps(value, ensure_ascii=False, separators=(",", ": "), sort_keys=True)
 
 
 def _packet_block(packet: EvidencePacket) -> str:

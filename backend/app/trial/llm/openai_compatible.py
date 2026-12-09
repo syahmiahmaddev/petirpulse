@@ -18,7 +18,7 @@ from backend.app.trial.llm.base import LLMProviderError, LLMUsage
 _JSON_SCHEMA_FORMAT = "json_schema"
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 _SCHEMA_UNSUPPORTED_STATUS = frozenset({400, 404, 422})
-_MAX_BACKOFF_S = 8.0
+_MAX_BACKOFF_S = 30.0
 
 
 def _is_transient_transport_error(exc: httpx.HTTPError) -> bool:
@@ -110,7 +110,20 @@ class OpenAICompatibleProvider:
             status = response.status_code
             if status in _RETRYABLE_STATUS:
                 if attempt + 1 < max_attempts:
-                    await asyncio.sleep(_backoff_delay(attempt))
+                    retry_after = 0.0
+                    try:
+                        retry_after = float(response.headers.get("Retry-After", "0") or 0)
+                    except (TypeError, ValueError):
+                        retry_after = 0.0
+                    # 429 is a token-rate limit: the provider asks us to wait
+                    # several seconds, and its Retry-After header is often absent,
+                    # so default to a fixed cool-down that outlasts the window.
+                    if status == 429:
+                        delay = max(12.0, retry_after)
+                    else:
+                        delay = max(_backoff_delay(attempt), retry_after)
+                    delay = min(delay, _MAX_BACKOFF_S)
+                    await asyncio.sleep(delay)
                     continue
                 detail = response.text[:300]
                 raise LLMProviderError(

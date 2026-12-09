@@ -165,8 +165,8 @@ export function getTrial(trialId: number, signal?: AbortSignal): Promise<Trial> 
  * Answers 409 while `TRIAL_ENABLED` is false and 501 until Phase 6 wires the
  * orchestrator; both surface as `ApiError` rather than a fake success.
  */
-export function postTrial(issueId: number): Promise<unknown> {
-  return request<unknown>(`/api/issues/${issueId}/trial`, { method: "POST" });
+export function postTrial(issueId: number): Promise<Trial> {
+  return request<Trial>(`/api/issues/${issueId}/trial`, { method: "POST" });
 }
 
 // -- work orders ----------------------------------------------------------

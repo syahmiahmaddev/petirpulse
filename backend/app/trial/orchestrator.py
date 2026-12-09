@@ -294,11 +294,14 @@ async def run_trial(
         except Exception:  # observers must not abort a trial
             logger.exception("trial observer failed for issue %s", issue.id)
 
-    outcomes = await asyncio.gather(
-        _timed("PROSECUTOR", run_prosecutor(provider, packet, trial_cfg), budget_s),
-        _timed("DEFENCE", run_defence(provider, packet, trial_cfg), budget_s),
-        _timed("WITNESS", run_witness(provider, packet, trial_cfg), budget_s),
-    )
+    # Run the three independent agents sequentially rather than concurrently:
+    # the provider's per-minute token limit is easily exceeded by a burst of
+    # parallel requests, and sequential calls leave room for 429 backoff.
+    outcomes = [
+        await _timed("PROSECUTOR", run_prosecutor(provider, packet, trial_cfg), budget_s),
+        await _timed("DEFENCE", run_defence(provider, packet, trial_cfg), budget_s),
+        await _timed("WITNESS", run_witness(provider, packet, trial_cfg), budget_s),
+    ]
     by_role = {outcome.role: outcome for outcome in outcomes}
 
     prosecutor: Argument | None = (
