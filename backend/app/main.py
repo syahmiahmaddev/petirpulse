@@ -61,12 +61,6 @@ def create_app() -> FastAPI:
     )
     register_exception_handlers(application)
 
-    register_error_handlers(application)
-    application.include_router(trials_router)
-    application.include_router(issues_router)
-    application.include_router(work_orders_router)
-    application.include_router(storm_router)
-    application.include_router(issues_ws_router)
 
     @application.get("/health")
     def health() -> dict[str, str]:
