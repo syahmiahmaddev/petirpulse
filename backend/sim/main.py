@@ -265,6 +265,12 @@ def clock_control(body: ClockRequest) -> dict[str, Any]:
         runtime.engine.clock.apply(body.action, speed=body.speed, days=body.days)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if body.action == "fast_forward":
+        # Generate every skipped tick now. The scheduler only generates while
+        # the clock plays, so a fast-forward on a paused clock (the demo
+        # autopilot pauses on purpose) would otherwise move the clock but leave
+        # the edge with no readings for the days it skipped.
+        runtime.engine.advance_to(runtime.engine.clock.now)
     payload = runtime.engine.clock.snapshot()
     payload["action"] = body.action
     return payload

@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 
 const SCENARIO = "drift_after_storm";
 const FOCUS_ASSET = "CH-1";
+const FOCUS_GRACE_MS = 45_000;
 const READ_MS = 2600;
 const POLL_MS = 2000;
 // The edge processes a fast-forward's backlog at its own pace (a few minutes
@@ -115,12 +116,17 @@ export default function Autopilot() {
       let issue: IssueSummary | undefined;
       while (!issue) {
         if (stop.current) throw new Stopped();
-        const issues = (await getIssues()).issues.filter(
-          (row) => row.asset_id === FOCUS_ASSET && row.status !== "RESOLVED" && row.status !== "REJECTED",
+        const open = (await getIssues()).issues.filter(
+          (row) => row.status !== "RESOLVED" && row.status !== "REJECTED",
         );
-        issue = issues.find((row) => !before.has(row.id)) ?? issues[0];
+        const focus = open.filter((row) => row.asset_id === FOCUS_ASSET);
+        issue = focus.find((row) => !before.has(row.id)) ?? focus[0];
+        // The storm can wear another asset first; after a grace period any new issue will do.
+        if (!issue && Date.now() - waitingSince > FOCUS_GRACE_MS) {
+          issue = open.find((row) => !before.has(row.id));
+        }
         if (!issue) {
-          if (Date.now() > deadline) throw new Error(`no issue on ${FOCUS_ASSET} yet`);
+          if (Date.now() > deadline) throw new Error("no new issue yet");
           setNote(`${t("auto.waiting")} ${Math.round((Date.now() - waitingSince) / 1000)} s`);
           await wait(POLL_MS);
         }

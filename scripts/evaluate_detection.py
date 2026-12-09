@@ -1,7 +1,7 @@
 """Score detection against the scenario files' ground truth, by offline replay.
 
-Complements ``evaluate_verdicts.py`` (which scores stored trials against
-``data/ground_truth.db``): this one replays each scenario from scratch, so it
+Complements ``evaluate_verdicts.py`` (which scores the trials already stored
+by a live run): this one replays each scenario from scratch, so it
 needs no running services and measures the edge's detection too.
 
 Replays each scenario offline (see ``_replay.py``) and reports, per scenario and
@@ -56,8 +56,10 @@ def _time_left(issue: dict[str, Any] | None) -> str | None:
     return f"{low:.0f}-{high:.0f}"
 
 
-def evaluate(scenario: str, run_trial: bool) -> dict[str, Any]:
-    with replay(scenario) as state:
+def evaluate(
+    scenario: str, run_trial: bool, wear_days: float | None = None
+) -> dict[str, Any]:
+    with replay(scenario, wear_days=wear_days) as state:
         client = state.client
         issues = [
             row
@@ -207,7 +209,7 @@ def main() -> int:
     results = []
     for name in names:
         print(f"replaying {name} …", file=sys.stderr)
-        results.append(evaluate(name, args.trial))
+        results.append(evaluate(name, args.trial, args.wear_days))
     text = report(results, args.trial)
     if args.out:
         path = args.out if args.out.is_absolute() else REPO_ROOT / args.out
