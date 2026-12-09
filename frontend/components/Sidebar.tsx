@@ -25,6 +25,9 @@ import {
   Gauge,
   House,
   LayoutGrid,
+  Leaf,
+  Radio,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 
@@ -137,6 +140,24 @@ export default function Sidebar({ assets, channels }: SidebarProps) {
             icon={Gauge}
             label={t("nav.dashboard")}
             active={pathname === "/dashboard"}
+          />
+          <NavLink
+            href="/network"
+            icon={Radio}
+            label="5G & Edge"
+            active={pathname === "/network"}
+          />
+          <NavLink
+            href="/ledger"
+            icon={Leaf}
+            label="Sustainability"
+            active={pathname === "/ledger"}
+          />
+          <NavLink
+            href="/phone"
+            icon={Smartphone}
+            label="Technician Phone"
+            active={pathname === "/phone"}
           />
         </div>
 

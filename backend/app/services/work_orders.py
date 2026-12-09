@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from backend.app.config import AppConfig
 from backend.app.errors import ApiError
 from backend.app.events import HUB, ISSUES, EventHub
+from backend.app.ledger import record_work_order_fixed_entries
 from backend.app.models import Issue, WorkOrder, utcnow
 from backend.app.repositories import ops
 from backend.app.services.issues import summary as issue_summary
@@ -205,6 +206,8 @@ class WorkOrderService:
             self._repair(order, http)
             order.state = FIXED
             order.fixed_at = self._recovery_window_start(order)
+            # FR-SUS-01..06 / AT-10: record sustainability ledger estimates on fix.
+            record_work_order_fixed_entries(self.session, order, self.cfg)
         elif requested == REJECTED:
             order.state = REJECTED
         else:

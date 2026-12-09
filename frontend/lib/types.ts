@@ -423,17 +423,26 @@ export interface LedgerEmissionFactor {
   message: string | null;
 }
 
+export interface LedgerMetric {
+  metric: string;
+  title: string;
+  value: number | null;
+  unit: string;
+  label: string;
+  available: boolean;
+  message: string | null;
+  assumptions: Record<string, unknown>;
+}
+
 /**
  * `GET /api/ledger`.
  *
- * `available: false` with a `reason` is the honest Phase 7 stub: the endpoint says
- * plainly that nothing is computed yet instead of returning zeros that would look
- * like measurements. The UI must show the reason, never a zeroed metric.
+ * Every figure carries `label: "estimate"` and an assumptions object (FR-SUS-01..08).
  */
 export interface LedgerResponse {
   available: boolean;
   reason: string | null;
-  metrics: unknown[];
+  metrics: LedgerMetric[];
   label: string;
   emission_factor: LedgerEmissionFactor;
 }
@@ -461,9 +470,29 @@ export interface ByteCounters {
   simulated: boolean;
 }
 
+export interface NetworkLaneCounter {
+  lane: TrafficLane;
+  raw_bytes: number;
+  summary_bytes: number;
+  reduction_pct: number | null;
+  ts: string | null;
+  simulated: boolean;
+}
+
+export interface ConnectivityTicket {
+  id: number;
+  asset_id: string;
+  kind: string;
+  reason: string;
+  status: string;
+  created_at: string | null;
+}
+
 export interface NetworkResponse {
   nodes: NetworkNode[];
   bytes: ByteCounters;
+  lanes?: Record<TrafficLane, NetworkLaneCounter>;
+  connectivity_tickets?: ConnectivityTicket[];
   configured_nodes: string[];
 }
 
