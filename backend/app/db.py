@@ -6,7 +6,7 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any, Generic, TypeVar
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -32,6 +32,7 @@ def create_db_engine(database_url: str | None = None) -> Engine:
     engine = create_engine(url, future=True, connect_args=connect_args)
 
     if url.startswith("sqlite"):
+
         @event.listens_for(engine, "connect")
         def _set_sqlite_pragma(dbapi_connection: Any, _connection_record: Any) -> None:
             cursor = dbapi_connection.cursor()
@@ -45,12 +46,33 @@ engine = create_db_engine()
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def apply_additive_schema_updates(target_engine: Engine | None = None) -> None:
+    """Add columns that ``create_all`` cannot add to an existing SQLite table.
+
+    PetirPulse has no migration framework, so nullable columns added after the
+    first release are applied with ``ALTER TABLE ... ADD COLUMN``. Only additive
+    changes belong here: no data is rewritten or dropped.
+    """
+    eng = target_engine or engine
+    if eng.dialect.name != "sqlite":
+        return
+    inspector = inspect(eng)
+    if "trials" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("trials")}
+    if "timings_json" not in columns:
+        with eng.begin() as connection:
+            connection.execute(text("ALTER TABLE trials ADD COLUMN timings_json JSON"))
+
+
 def init_db(target_engine: Engine | None = None) -> None:
     """Create all operational database tables if they do not exist."""
     import backend.app.models  # noqa: F401 — registers models on Base.metadata
 
     (REPO_ROOT / "data").mkdir(parents=True, exist_ok=True)
-    Base.metadata.create_all(bind=target_engine or engine)
+    engine_to_use = target_engine or engine
+    Base.metadata.create_all(bind=engine_to_use)
+    apply_additive_schema_updates(engine_to_use)
 
 
 def get_session() -> Generator[Session, None, None]:

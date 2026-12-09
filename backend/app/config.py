@@ -108,7 +108,9 @@ class StormModeConfig(BaseModel):
 class NetworkConfig(BaseModel):
     link_update_seconds: int = 5
     phone_delivery_target_s: int = 10
-    nodes: list[str] = Field(default_factory=lambda: ["node-ch1", "node-pu1", "node-pu2", "node-sb1"])
+    nodes: list[str] = Field(
+        default_factory=lambda: ["node-ch1", "node-pu1", "node-pu2", "node-sb1"]
+    )
 
 
 class APIConfig(BaseModel):

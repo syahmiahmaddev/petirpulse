@@ -190,7 +190,9 @@ def sub_stream(root_seed: int, name: str) -> np.random.Generator:
     a draw: earlier streams are unaffected (FR-SIM-06).
     """
     key = sum((i + 1) * ord(ch) for i, ch in enumerate(name))
-    return np.random.default_rng(np.random.SeedSequence(entropy=int(root_seed), spawn_key=(int(key),)))
+    return np.random.default_rng(
+        np.random.SeedSequence(entropy=int(root_seed), spawn_key=(int(key),))
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -320,7 +322,9 @@ class Generator:
         day_index = np.floor(absolute_hour / 24.0).astype(int)
         weekday = (self.start_ts.weekday() + day_index) % 7  # 0 = Monday
 
-        day_noise = rng.normal(0.0, SIM_DEFAULTS["day_to_day_sigma_c"], size=int(day_index.max()) + 2)
+        day_noise = rng.normal(
+            0.0, SIM_DEFAULTS["day_to_day_sigma_c"], size=int(day_index.max()) + 2
+        )
         cycle = np.cos(_TWO_PI * (hour_of_day - SIM_DEFAULTS["outdoor_peak_hour"]) / 24.0)
         weather = (
             SIM_DEFAULTS["outdoor_mean_c"]
@@ -332,7 +336,11 @@ class Generator:
         is_day = (hour_of_day >= 8.0) & (hour_of_day < 18.0)
         occupancy = np.where(
             is_day,
-            np.where(is_weekday, SIM_DEFAULTS["occupancy_weekday_day"], SIM_DEFAULTS["occupancy_weekend_day"]),
+            np.where(
+                is_weekday,
+                SIM_DEFAULTS["occupancy_weekday_day"],
+                SIM_DEFAULTS["occupancy_weekend_day"],
+            ),
             np.where(
                 is_weekday,
                 SIM_DEFAULTS["occupancy_weekday_evening"],
@@ -356,16 +364,25 @@ class Generator:
         temp_norm = (self.outdoor_temp_c - SIM_DEFAULTS["outdoor_mean_c"]) / max(
             SIM_DEFAULTS["outdoor_diurnal_amplitude_c"], 1e-6
         )
-        return SIM_DEFAULTS["power_track_ratio"] * occupancy + SIM_DEFAULTS["power_temp_gain_per_c"] * temp_norm
+        return (
+            SIM_DEFAULTS["power_track_ratio"] * occupancy
+            + SIM_DEFAULTS["power_temp_gain_per_c"] * temp_norm
+        )
 
     def _power_model(self, asset: AssetModel, load: np.ndarray) -> np.ndarray:
         """Design power before noise: follows load and outdoor temperature (FR-SIM-01)."""
         if asset.kind == "switchboard":
-            return asset.base_kw * (1.0 + 0.9 * load) + asset.rated_kw * 0.25 * np.clip(load, 0.0, 1.0)
+            return asset.base_kw * (1.0 + 0.9 * load) + asset.rated_kw * 0.25 * np.clip(
+                load, 0.0, 1.0
+            )
         gain = SIM_DEFAULTS["power_occupancy_gain"]
-        warm = (self.outdoor_temp_c - SIM_DEFAULTS["outdoor_mean_c"]) * SIM_DEFAULTS["power_temp_gain_per_c"]
+        warm = (self.outdoor_temp_c - SIM_DEFAULTS["outdoor_mean_c"]) * SIM_DEFAULTS[
+            "power_temp_gain_per_c"
+        ]
         if asset.kind == "chiller":
-            return asset.base_kw + asset.rated_kw * (0.55 * gain * np.clip(load, 0.0, 1.6) + warm / 10.0)
+            return asset.base_kw + asset.rated_kw * (
+                0.55 * gain * np.clip(load, 0.0, 1.6) + warm / 10.0
+            )
         return asset.base_kw + asset.rated_kw * 0.45 * gain * np.clip(load + 0.25, 0.0, 1.3)
 
     def _build_readings(self) -> None:
@@ -381,15 +398,14 @@ class Generator:
                 0.05,
                 asset.rated_kw * SIM_DEFAULTS["power_max_fraction"],
             )
-            voltage = self.config.voltage_v + rng.normal(0.0, SIM_DEFAULTS["voltage_noise_v"], self.n)
+            voltage = self.config.voltage_v + rng.normal(
+                0.0, SIM_DEFAULTS["voltage_noise_v"], self.n
+            )
 
             if asset.kind == "pump":
-                vibration = (
-                    SIM_DEFAULTS["vibration_base_mm_s"]
-                    * aging
-                    * (1.0 + SIM_DEFAULTS["vibration_load_gain"] * np.clip(load, 0.0, 1.0))
-                    + rng.normal(0.0, SIM_DEFAULTS["vibration_noise_mm_s"], self.n)
-                )
+                vibration = SIM_DEFAULTS["vibration_base_mm_s"] * aging * (
+                    1.0 + SIM_DEFAULTS["vibration_load_gain"] * np.clip(load, 0.0, 1.0)
+                ) + rng.normal(0.0, SIM_DEFAULTS["vibration_noise_mm_s"], self.n)
             elif asset.kind == "chiller":
                 vibration = SIM_DEFAULTS["vibration_base_mm_s"] * 0.8 * aging + rng.normal(
                     0.0, SIM_DEFAULTS["vibration_noise_mm_s"], self.n
@@ -398,7 +414,11 @@ class Generator:
                 vibration = np.zeros(self.n)
 
             if asset.kind == "chiller":
-                temp = self.outdoor_temp_c + SIM_DEFAULTS["indoor_rise_c"] + rng.normal(0.0, 0.25, self.n)
+                temp = (
+                    self.outdoor_temp_c
+                    + SIM_DEFAULTS["indoor_rise_c"]
+                    + rng.normal(0.0, 0.25, self.n)
+                )
             elif asset.kind == "pump":
                 temp = (
                     self.outdoor_temp_c * 0.6
@@ -433,7 +453,9 @@ class Generator:
         # The first storm is always the afternoon of simulated day 2, so every
         # acceptance scenario and the live demo can rely on one (FR-SIM-06).
         cursor = 24.0 - float(rng.uniform(12.0, 17.0))
-        storms.append((24.0 + float(rng.uniform(0.0, 1.0)), 24.0 + float(rng.uniform(0.0, 1.0)) + 2.0))
+        storms.append(
+            (24.0 + float(rng.uniform(0.0, 1.0)), 24.0 + float(rng.uniform(0.0, 1.0)) + 2.0)
+        )
         cursor = storms[0][1]
         storm_days = max(1.0, self.config.days * d["storms_per_month"] / 30.0 - 1.0)
         for _ in range(int(rng.poisson(storm_days))):
@@ -443,7 +465,8 @@ class Generator:
             storms.append((start, start + length))
             cursor = start + length
         self.storms = [
-            (self.start_ts + timedelta(hours=a), self.start_ts + timedelta(hours=b)) for a, b in storms
+            (self.start_ts + timedelta(hours=a), self.start_ts + timedelta(hours=b))
+            for a, b in storms
         ]
 
         strikes: list[StrikeRecord] = []
@@ -465,7 +488,12 @@ class Generator:
                     ts=ts,
                     lat=round(d["building_lat"] + distance * math.cos(angle) / 111.0, 5),
                     lon=round(d["building_lon"] + distance * math.sin(angle) / 111.0, 5),
-                    strength_ka=round(float(rng.uniform(d["strike_strength_ka_min"], d["strike_strength_ka_max"])), 1),
+                    strength_ka=round(
+                        float(
+                            rng.uniform(d["strike_strength_ka_min"], d["strike_strength_ka_max"])
+                        ),
+                        1,
+                    ),
                     distance_km=round(distance, 3),
                 )
                 strikes.append(strike)
@@ -486,11 +514,16 @@ class Generator:
         self.strikes = strikes
         self.surges = surges
 
-    def _lightning_surge(self, rng: np.random.Generator, asset: AssetModel, strike: StrikeRecord) -> SurgeRecord:
+    def _lightning_surge(
+        self, rng: np.random.Generator, asset: AssetModel, strike: StrikeRecord
+    ) -> SurgeRecord:
         """Fast rise, high peak, inside the strike correlation window."""
         d = SIM_DEFAULTS
         offset = float(
-            rng.uniform(d["surge_offset_floor_s"], self.config.surge["correlation_window_s"] * d["surge_offset_ceiling_share"])
+            rng.uniform(
+                d["surge_offset_floor_s"],
+                self.config.surge["correlation_window_s"] * d["surge_offset_ceiling_share"],
+            )
         )
         peak = float(rng.uniform(d["lightning_peak_v_min"], d["lightning_peak_v_max"]))
         return SurgeRecord(
@@ -498,14 +531,23 @@ class Generator:
             asset_id=asset.asset_id,
             ts=strike.ts + timedelta(seconds=offset),
             peak_v=round(peak, 1),
-            rise_us=round(float(rng.uniform(d["lightning_rise_us_min"], d["lightning_rise_us_max"])), 2),
-            duration_us=round(float(rng.uniform(d["lightning_duration_us_min"], d["lightning_duration_us_max"])), 2),
-            energy_j=round(d["lightning_energy_j"] * asset.exposure_weight * rng.uniform(0.6, 1.6), 2),
+            rise_us=round(
+                float(rng.uniform(d["lightning_rise_us_min"], d["lightning_rise_us_max"])), 2
+            ),
+            duration_us=round(
+                float(rng.uniform(d["lightning_duration_us_min"], d["lightning_duration_us_max"])),
+                2,
+            ),
+            energy_j=round(
+                d["lightning_energy_j"] * asset.exposure_weight * rng.uniform(0.6, 1.6), 2
+            ),
             start_cmd=False,
             strike_id=strike.strike_id,
         )
 
-    def _startup_surge(self, rng: np.random.Generator, asset: AssetModel, ts: datetime) -> SurgeRecord:
+    def _startup_surge(
+        self, rng: np.random.Generator, asset: AssetModel, ts: datetime
+    ) -> SurgeRecord:
         """Low peak, long duration, a coincident start command (FR-SG-01)."""
         d = SIM_DEFAULTS
         return SurgeRecord(
@@ -513,8 +555,12 @@ class Generator:
             asset_id=asset.asset_id,
             ts=ts,
             peak_v=round(float(rng.uniform(d["startup_peak_v_min"], d["startup_peak_v_max"])), 1),
-            rise_us=round(float(rng.uniform(d["startup_rise_us_min"], d["startup_rise_us_max"])), 2),
-            duration_us=round(float(rng.uniform(d["startup_duration_us_min"], d["startup_duration_us_max"])), 2),
+            rise_us=round(
+                float(rng.uniform(d["startup_rise_us_min"], d["startup_rise_us_max"])), 2
+            ),
+            duration_us=round(
+                float(rng.uniform(d["startup_duration_us_min"], d["startup_duration_us_max"])), 2
+            ),
             energy_j=float(d["startup_energy_j"]),
             start_cmd=True,
             strike_id=None,
@@ -528,9 +574,15 @@ class Generator:
         self.link_latency: dict[str, float] = {}
         self.link_loss: dict[str, float] = {}
         for node in self.config.network_nodes:
-            self.link_signal[node] = float(rng.normal(d["link_signal_base_dbm"], d["link_signal_sigma_dbm"]))
-            self.link_latency[node] = float(max(1.0, rng.normal(d["link_latency_base_ms"], d["link_latency_sigma_ms"])))
-            self.link_loss[node] = float(max(0.0, rng.normal(d["link_loss_base_pct"], d["link_loss_sigma_pct"])))
+            self.link_signal[node] = float(
+                rng.normal(d["link_signal_base_dbm"], d["link_signal_sigma_dbm"])
+            )
+            self.link_latency[node] = float(
+                max(1.0, rng.normal(d["link_latency_base_ms"], d["link_latency_sigma_ms"]))
+            )
+            self.link_loss[node] = float(
+                max(0.0, rng.normal(d["link_loss_base_pct"], d["link_loss_sigma_pct"]))
+            )
 
     # -- helpers -------------------------------------------------------------
 

@@ -35,7 +35,9 @@ class GroundTruthRecord(GroundTruthBase):
 def get_ground_truth_engine(db_path: Path | None = None) -> Engine:
     path = db_path or GROUND_TRUTH_DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    return create_engine(f"sqlite:///{path}", future=True, connect_args={"check_same_thread": False})
+    return create_engine(
+        f"sqlite:///{path}", future=True, connect_args={"check_same_thread": False}
+    )
 
 
 def init_ground_truth_db(db_path: Path | None = None) -> Engine:

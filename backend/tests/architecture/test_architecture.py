@@ -59,7 +59,11 @@ def test_ground_truth_isolation() -> None:
         if "ground_truth.db" in text:
             violations.append(f"{rel} references ground_truth.db")
         for imp in _extract_imports(text):
-            if imp == "sim.ground_truth" or imp.endswith(".ground_truth") or "sim.ground_truth" in imp:
+            if (
+                imp == "sim.ground_truth"
+                or imp.endswith(".ground_truth")
+                or "sim.ground_truth" in imp
+            ):
                 violations.append(f"{rel} imports {imp}")
     assert not violations, "Ground-truth isolation violations:\n" + "\n".join(violations)
 

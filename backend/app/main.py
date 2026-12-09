@@ -8,8 +8,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.app.api.errors import register_error_handlers
+from backend.app.api.issues import router as issues_router
+from backend.app.api.storm import router as storm_router
+from backend.app.api.trials import router as trials_router
+from backend.app.api.work_orders import router as work_orders_router
 from backend.app.config import load_config
 from backend.app.db import init_db
+from backend.app.ws.issues import router as issues_ws_router
 
 
 @asynccontextmanager
@@ -32,6 +38,13 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    register_error_handlers(application)
+    application.include_router(trials_router)
+    application.include_router(issues_router)
+    application.include_router(work_orders_router)
+    application.include_router(storm_router)
+    application.include_router(issues_ws_router)
 
     @application.get("/health")
     def health() -> dict[str, str]:

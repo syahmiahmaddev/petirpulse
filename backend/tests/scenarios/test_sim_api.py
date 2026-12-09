@@ -108,7 +108,12 @@ def _twin(runtime: Any, index: int) -> dict[str, dict[str, Any]]:
 
 def test_clock_actions_and_validation(client: Any) -> None:
     assert client.post("/clock", json={"action": "pause"}).json()["playing"] is False
-    assert client.post("/clock", json={"action": "speed", "speed": 12}).json()["speed_hours_per_second"] == 12
+    assert (
+        client.post("/clock", json={"action": "speed", "speed": 12}).json()[
+            "speed_hours_per_second"
+        ]
+        == 12
+    )
     before = client.get("/state").json()["clock"]["day"]
     client.post("/clock", json={"action": "fast_forward", "days": 14})
     assert client.get("/state").json()["clock"]["day"] >= before + 14
@@ -119,7 +124,9 @@ def test_clock_actions_and_validation(client: Any) -> None:
 def test_unknown_scenario_and_node_return_errors(client: Any) -> None:
     assert client.post("/scenario", json={"name": "does_not_exist"}).status_code == 404
     assert client.post("/link", json={"node_id": "node-x", "state": "DOWN"}).status_code == 404
-    assert client.post("/link", json={"node_id": "node-ch1", "state": "SIDEWAYS"}).status_code == 422
+    assert (
+        client.post("/link", json={"node_id": "node-ch1", "state": "SIDEWAYS"}).status_code == 422
+    )
     assert client.post("/scenario", json={"name": ""}).status_code == 422
 
 
@@ -127,7 +134,9 @@ def test_drift_after_storm_then_fourteen_days(client: Any) -> None:
     """AT-06: storm, fast-forward 14 days, the chiller residual is clearly visible."""
     runtime = client.runtime  # type: ignore[attr-defined]
     assert client.post("/scenario", json={"name": "drift_after_storm"}).status_code == 200
-    early = _chamber(runtime.engine.generate_tick(20))["CH-1"]["power_kw"]  # office hours, pre-fault
+    early = _chamber(runtime.engine.generate_tick(20))["CH-1"][
+        "power_kw"
+    ]  # office hours, pre-fault
     client.post("/clock", json={"action": "fast_forward", "days": 14})
     runtime.engine.advance_to(runtime.clock.now)
     state = client.get("/state").json()
@@ -137,7 +146,9 @@ def test_drift_after_storm_then_fourteen_days(client: Any) -> None:
     # 14 days is past the 3-day test run, so inspect a sample inside the run
     # (the service simply stops producing ticks beyond the configured window) and
     # compare against the fault-free twin at the same clock hour.
-    late = _chamber(runtime.engine.generate_tick(70))["CH-1"]["power_kw"]  # office hours, fault ramped
+    late = _chamber(runtime.engine.generate_tick(70))["CH-1"][
+        "power_kw"
+    ]  # office hours, fault ramped
     twin = _twin(runtime, 70)["CH-1"]["power_kw"]
     assert late > twin, "fouled chiller must draw more than the clean twin"
     assert late > early * 1.005
@@ -151,7 +162,9 @@ def test_link_endpoint_silences_the_node(client: Any) -> None:
     assert client.post("/link", json={"node_id": node, "state": "DOWN"}).status_code == 200
     messages = runtime.engine.generate_tick(5)
     assert asset not in _chamber(messages)
-    heartbeats = {m["payload"]["node_id"]: m["payload"] for m in messages if m["kind"] == "NodeHeartbeat"}
+    heartbeats = {
+        m["payload"]["node_id"]: m["payload"] for m in messages if m["kind"] == "NodeHeartbeat"
+    }
     assert heartbeats[node]["state"] == "DOWN"
     assert heartbeats[node]["loss_pct"] == pytest.approx(100.0)
     assert heartbeats[node]["simulated"] is True
@@ -167,7 +180,11 @@ def test_pu2_streams_on_its_own_node(client: Any) -> None:
     assert nodes["node-pu2"] == ["PU-2"]
     assert nodes["node-pu1"] == ["PU-1"]
 
-    heartbeat_nodes = {m["payload"]["node_id"]: m for m in runtime.engine.generate_tick(5) if m["kind"] == "NodeHeartbeat"}
+    heartbeat_nodes = {
+        m["payload"]["node_id"]: m
+        for m in runtime.engine.generate_tick(5)
+        if m["kind"] == "NodeHeartbeat"
+    }
     assert heartbeat_nodes["node-pu2"]["payload"]["state"] == "UP"
 
     assert client.post("/link", json={"node_id": "node-pu2", "state": "DOWN"}).status_code == 200
@@ -245,4 +262,3 @@ def test_websocket_streams_valid_v1_json(client: Any) -> None:
     kinds = {frame["type"] for frame in received}
     assert "RawReading" in kinds
     assert "scenario" not in json.dumps(received)
-
