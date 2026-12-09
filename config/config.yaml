@@ -65,7 +65,7 @@ trial:
   max_trials_per_hour: 30
   reference_cases_k: 3
   prompt_version: "v1"
-  enabled: false                   # feature flag TRIAL_ENABLED; the trial arrives in Phase 6
+  enabled: true                   # feature flag TRIAL_ENABLED; the trial arrives in Phase 6
 
 llm:
   provider: openai_compatible          # or mock

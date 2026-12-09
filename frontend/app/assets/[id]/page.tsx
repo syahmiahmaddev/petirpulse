@@ -44,6 +44,8 @@ import {
   getIssue,
   getIssues,
   getSurgeHistory,
+  getTrial,
+  postTrial,
 } from "@/lib/api";
 import { t, tKey } from "@/lib/i18n";
 import type {
@@ -55,6 +57,7 @@ import type {
   SurgeHistoryEvent,
   TimelineReading,
   TimelineResponse,
+  Trial,
   WorkOrderBrief,
 } from "@/lib/types";
 import { useLiveEvents } from "@/lib/useLiveEvents";
@@ -120,6 +123,9 @@ export default function AssetPage() {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [trials, setTrials] = useState<Record<number, Trial>>({});
+  const [trialLoading, setTrialLoading] = useState<Record<number, boolean>>({});
+  const [trialErrors, setTrialErrors] = useState<Record<number, string>>({});
 
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -157,6 +163,39 @@ export default function AssetPage() {
         const usable = details.filter((detail): detail is IssueDetail => detail !== null);
 
         setWorkOrders(usable.flatMap((detail) => detail.work_orders ?? []));
+
+        // Reset per-issue trial state so a stale (older) result can never be
+        // shown as the current result for this asset.
+        setTrials({});
+        setTrialErrors({});
+        setTrialLoading({});
+
+        // Load only the newest trial for each issue. If it fails or has a null
+        // verdict, do not fall back to an older successful trial.
+        const latestTrials = await Promise.all(
+          usable.map(async (detail) => {
+            const ids = detail.trials ?? [];
+            if (ids.length === 0) return null;
+            const latestId = Math.max(...ids);
+            try {
+              const trial = await getTrial(latestId, signal);
+              return { id: detail.id, trial, error: null as string | null };
+            } catch (caught) {
+              if (signal.aborted) return null;
+              return { id: detail.id, trial: null, error: describeError(caught) };
+            }
+          }),
+        );
+        if (signal.aborted) return;
+        const nextTrials: Record<number, Trial> = {};
+        const nextErrors: Record<number, string> = {};
+        for (const entry of latestTrials) {
+          if (!entry) continue;
+          if (entry.trial) nextTrials[entry.id] = entry.trial;
+          else if (entry.error) nextErrors[entry.id] = entry.error;
+        }
+        setTrials(nextTrials);
+        setTrialErrors(nextErrors);
 
         // D-005: sigma only appears in issue evidence; no issue means no band.
         const withSigma = usable.find(
@@ -266,6 +305,23 @@ export default function AssetPage() {
     return counts;
   }, [surgeRows]);
 
+  const runTrialForIssue = useCallback(async (issueId: number) => {
+    setTrialLoading((prev) => ({ ...prev, [issueId]: true }));
+    setTrialErrors((prev) => {
+      const next = { ...prev };
+      delete next[issueId];
+      return next;
+    });
+    try {
+      const result = await postTrial(issueId);
+      setTrials((prev) => ({ ...prev, [issueId]: result }));
+    } catch (caught) {
+      setTrialErrors((prev) => ({ ...prev, [issueId]: describeError(caught) }));
+    } finally {
+      setTrialLoading((prev) => ({ ...prev, [issueId]: false }));
+    }
+  }, []);
+
   return (
     <AppShell
       assets={(allAssets?.assets ?? []).map((entry) => entry.id)}
@@ -365,6 +421,84 @@ export default function AssetPage() {
                               {t("ranked.recommendedAction")}:{" "}
                               {issue.recommended_action ?? t("ranked.recommendedAction.pending")}
                             </p>
+
+                            <div className="mt-2 space-y-2">
+                              <button
+                                type="button"
+                                onClick={() => void runTrialForIssue(issue.id)}
+                                disabled={trialLoading[issue.id] === true}
+                                className="rounded-md border border-border bg-white/[0.03] px-2.5 py-1 text-xs text-slate-200 transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {trialLoading[issue.id] ? t("common.loading") : "Run AI trial"}
+                              </button>
+
+                              {trialErrors[issue.id] ? (
+                                <p role="alert" className="text-xs text-rose-200">
+                                  {trialErrors[issue.id]}
+                                </p>
+                              ) : null}
+
+                              {trials[issue.id] ? (
+                                <div className="rounded-md border border-border/60 bg-white/[0.02] p-2.5 text-xs text-slate-200">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-medium">Disposition: {trials[issue.id].disposition}</span>
+                                    {trials[issue.id].cached ? (
+                                      <StatusBadge tone="info" label="cached" theme={LIGHT} />
+                                    ) : null}
+                                    {trials[issue.id].mock ? (
+                                      <StatusBadge tone="neutral" label="mock" theme={LIGHT} />
+                                    ) : null}
+                                    {trials[issue.id].review_flag ? (
+                                      <StatusBadge tone="warning" label={t("issue.reviewFlag")} theme={LIGHT} />
+                                    ) : null}
+                                  </div>
+                                  {trials[issue.id].verdict?.needs_human_confirmation ? (
+                                    <p className="mt-2 text-amber-200">Needs human confirmation</p>
+                                  ) : null}
+                                  {trials[issue.id].verdict ? (
+                                    <div className="mt-2 space-y-1">
+                                      <p>
+                                        <span className="text-muted-foreground">Verdict: </span>
+                                        {trials[issue.id].verdict!.cause}
+                                      </p>
+                                      <p>
+                                        <span className="text-muted-foreground">Confidence: </span>
+                                        {Math.round(trials[issue.id].verdict!.confidence * 100)}%
+                                      </p>
+                                      <p>
+                                        <span className="text-muted-foreground">Priority: </span>
+                                        {trials[issue.id].verdict!.priority}
+                                      </p>
+                                      {(() => {
+                                        const tld = trials[issue.id].verdict!.time_left_days as unknown;
+                                        if (tld === null || tld === undefined) return null;
+                                        const label = Array.isArray(tld)
+                                          ? `${tld[0]}–${tld[1]} days`
+                                          : `${tld} days`;
+                                        return (
+                                          <p>
+                                            <span className="text-muted-foreground">Time left: </span>
+                                            {label}
+                                          </p>
+                                        );
+                                      })()}
+                                      <p>{trials[issue.id].verdict!.reason}</p>
+                                      {trials[issue.id].verdict!.actions.length > 0 ? (
+                                        <ul className="list-disc pl-4">
+                                          {trials[issue.id].verdict!.actions.map((action, index) => (
+                                            <li key={`${issue.id}-${index}`}>{action}</li>
+                                          ))}
+                                        </ul>
+                                      ) : null}
+                                    </div>
+                                  ) : (
+                                    <p className="mt-2 text-muted-foreground">
+                                      {trials[issue.id].error ?? "No verdict returned."}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : null}
+                            </div>
                           </li>
                         ))}
                       </ul>

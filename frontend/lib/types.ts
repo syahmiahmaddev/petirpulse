@@ -1,3 +1,4 @@
+
 /**
  * Wire types for PetirPulse (EIR-04, TR-INT-03).
  *
@@ -256,11 +257,9 @@ export interface IssueSummary {
 }
 
 /**
- * A verdict as stored on a trial.
+ * A verdict as stored on an issue summary.
  *
- * Phase 6 produces these; the shape is mirrored from `trial/schemas.py` so the
- * badge can render a cause and confidence as soon as one exists. Until then every
- * issue carries `verdict: null`.
+ * Phase 6 produces these; the shape is mirrored from the issue summary response.
  */
 export interface Verdict {
   cause: VerdictCause;
@@ -547,14 +546,22 @@ export interface SimRepairResponse {
 
 // -- REST: trials (Phase 6) ------------------------------------------------
 
+export interface TrialVerdict {
+  cause: VerdictCause;
+  confidence: number;
+  priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  reason: string;
+  actions: string[];
+  time_left_days: number | null;
+  needs_human_confirmation: boolean;
+}
+
 export interface Trial {
-  id: number;
+  trial_id: number;
   issue_id: number;
   disposition: Disposition;
   review_flag: boolean;
-  /** True when the verdict came from the cached file — the UI must badge it. */
   cached: boolean;
-  /** True when a MockLLMProvider produced it — the UI must badge it. */
   mock: boolean;
   model: string;
   prompt_version: string;
@@ -563,12 +570,11 @@ export interface Trial {
   started_at: string;
   finished_at: string | null;
   packet: unknown;
-  arguments: {
-    prosecutor: unknown;
-    defence: unknown;
-    witness: unknown;
-  };
-  verdict: Verdict | null;
+  prosecutor: unknown;
+  defence: unknown;
+  witness: unknown;
+  verdict: TrialVerdict | null;
+  timings: unknown;
   error: string | null;
 }
 
