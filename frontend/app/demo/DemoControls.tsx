@@ -250,6 +250,25 @@ export function ClockPanel() {
   );
 }
 
+/**
+ * Start a scenario where the edge can actually see it.
+ *
+ * The edge learns "normal" from the first `training_days` of data. A fault that
+ * starts inside that window is learned as normal and never flagged, and an
+ * earlier revision also rewound the clock (`restart_clock: true`), which put
+ * every fault there and stalled the stream until the clock caught up. Now the
+ * clock only moves forward: if it is still inside training, it is fast-forwarded
+ * to the end of training first, then the scenario starts from the current time.
+ */
+async function startAfterTraining(name: string) {
+  const state = await getSimState();
+  const training = state.config.training_days;
+  if (training !== undefined && state.clock.day < training) {
+    await postSimClock({ action: "fast_forward", days: training - state.clock.day + 0.05 });
+  }
+  return postSimScenario({ name, restart_clock: false });
+}
+
 export function ScenarioPanel() {
   const [name, setName] = useState<string>(SCENARIOS[0].name);
   const start = useAction();
@@ -317,13 +336,15 @@ export function ScenarioPanel() {
         <button
           type="button"
           disabled={start.pending}
-          onClick={() => void start.run(() => postSimScenario({ name, restart_clock: true }))}
+          onClick={() => void start.run(() => startAfterTraining(name))}
           className={`${BUTTON} ${BUTTON_VOLT}`}
         >
           <Play aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           {t("demo.scenario.start")}: <span className="font-mono">{name}</span>
         </button>
       </div>
+
+      <p className="text-xs text-slate-500">{t("demo.scenario.trainingHint")}</p>
 
       <ActionNote action={start} okText={`${t("demo.ok")}: ${name}`} />
       <ActionNote action={shortcut} okText={`${t("demo.ok")}: ${STORM_SCENARIO}`} />

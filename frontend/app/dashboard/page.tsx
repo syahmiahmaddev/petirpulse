@@ -38,7 +38,12 @@ import ActiveIssues from "@/components/ActiveIssues";
 import RecentWorkOrders, { type RecentWorkOrderRow } from "@/components/RecentWorkOrders";
 import AppShell, { PageHeader } from "@/components/AppShell";
 import { Stagger, StaggerItem } from "@/components/motion";
-import StatusBadge, { ProvenanceTag, SpdStatusBadge, type Theme } from "@/components/StatusBadge";
+import StatusBadge, {
+  IssueStatusBadge,
+  ProvenanceTag,
+  SpdStatusBadge,
+  type Theme,
+} from "@/components/StatusBadge";
 import StatusDonut, { type DonutSegment } from "@/components/StatusDonut";
 import SummaryCard, { type SummaryTone } from "@/components/SummaryCard";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -463,6 +468,7 @@ export default function HomePage() {
                               <span className="font-medium text-foreground">
                                 {tKey(`kind.${row.mainIssue.kind}`)}
                               </span>
+                              <IssueStatusBadge status={row.mainIssue.status} theme={LIGHT} />
                               <span className="text-xs text-muted-foreground">
                                 {timeLeftText(row.mainIssue)}
                               </span>

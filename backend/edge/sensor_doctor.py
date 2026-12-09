@@ -44,6 +44,12 @@ from backend.app.config import AppConfig
 
 # Channels of a RawReading that SensorDoctor checks, in message order.
 CHANNELS: tuple[str, ...] = ("power_kw", "voltage_v", "current_a", "vibration_mm_s", "temp_c")
+
+# Channels an asset type does not carry at all: a fact of the equipment, not a
+# tunable threshold. The simulator omits them, and so would a real meter.
+ABSENT_CHANNELS: dict[str, frozenset[str]] = {
+    "switchboard": frozenset({"vibration_mm_s"}),
+}
 TRUSTED: TrustStatus = "TRUSTED"
 SUSPECT: TrustStatus = "SUSPECT"
 UNTRUSTED: TrustStatus = "UNTRUSTED"
@@ -156,6 +162,12 @@ class SensorDoctorTracker:
     node_assets: dict[str, set[str]] = field(default_factory=dict)
     last_seen: dict[str, datetime] = field(default_factory=dict)
 
+    def _absent_channels(self, asset_id: str) -> frozenset[str]:
+        asset = self.cfg.assets.get(asset_id)
+        if asset is None:
+            return frozenset()
+        return ABSENT_CHANNELS.get(asset.type, frozenset())
+
     def feed(self, reading: RawReading) -> ReadingCheck:
         """Check one reading and update the per-channel trust (FR-SD-01..05)."""
         doctor = self.cfg.sensor_doctor
@@ -172,6 +184,11 @@ class SensorDoctorTracker:
         for channel in CHANNELS:
             value = getattr(reading, channel)
             key = (reading.asset_id, channel)
+            if value is None and channel in self._absent_channels(reading.asset_id):
+                # This kind of asset has no such meter (a switchboard has no
+                # rotating load, so no vibration sensor). Not reporting it is not
+                # a fault and must not mark the asset's sensors untrusted.
+                continue
             state = self._channels.setdefault(key, _ChannelState())
 
             flags: list[str] = []
@@ -255,6 +272,7 @@ class SensorDoctorTracker:
 
 
 __all__ = [
+    "ABSENT_CHANNELS",
     "CHANNELS",
     "SUSPECT",
     "THREE_PHASE",

@@ -39,7 +39,7 @@ from backend.app.errors import ApiError
 from backend.app.events import HUB, ISSUES, NETWORK, STREAM, EventHub
 from backend.app.models import Ticket, utcnow
 from backend.app.repositories import ops
-from backend.app.services.issues import ingest_candidate
+from backend.app.services.issues import ingest_candidate, latest_trials
 from backend.app.services.issues import summary as issue_summary
 from backend.app.services.work_orders import WorkOrderService
 
@@ -115,7 +115,12 @@ class IngestService:
 
     def _on_anomaly_candidate(self, message: AnomalyCandidate) -> dict[str, Any]:
         issue, created = ingest_candidate(self.session, message, self.cfg)
-        self._queue(ISSUES, "issue_created" if created else "issue_updated", issue_summary(issue))
+        trial = latest_trials(self.session, [issue.id]).get(issue.id)
+        self._queue(
+            ISSUES,
+            "issue_created" if created else "issue_updated",
+            issue_summary(issue, trial=trial),
+        )
         return {"issue_id": issue.id, "created": created, "status": issue.status}
 
     def _on_sensor_status(self, message: SensorStatus) -> dict[str, Any]:

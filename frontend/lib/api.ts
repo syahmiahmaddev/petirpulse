@@ -32,6 +32,7 @@ import type {
   SurgeHistoryResponse,
   TimelineResponse,
   Trial,
+  TrialStartResult,
   WorkOrder,
   WorkOrderState,
 } from "./types";
@@ -160,13 +161,14 @@ export function getTrial(trialId: number, signal?: AbortSignal): Promise<Trial> 
 }
 
 /**
- * TDD 7.1 / FR-TR-14: re-run a trial for an issue.
+ * TDD 7.1 / FR-TR-14: run (or re-run) SIDANG MESIN for an issue.
  *
- * Answers 409 while `TRIAL_ENABLED` is false and 501 until Phase 6 wires the
- * orchestrator; both surface as `ApiError` rather than a fake success.
+ * Waits for the four agents and the deterministic decision, so it can take
+ * several seconds. 409 when `TRIAL_ENABLED` is off or a trial is already
+ * running, 503 when no LLM provider is configured; both surface as `ApiError`.
  */
-export function postTrial(issueId: number): Promise<Trial> {
-  return request<Trial>(`/api/issues/${issueId}/trial`, { method: "POST" });
+export function postTrial(issueId: number): Promise<TrialStartResult> {
+  return request<TrialStartResult>(`/api/issues/${issueId}/trial`, { method: "POST" });
 }
 
 // -- work orders ----------------------------------------------------------

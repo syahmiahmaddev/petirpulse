@@ -89,7 +89,12 @@ def ingest_candidate(
     issue.excess_kw = candidate.excess_kw
     issue.time_left_low = candidate.time_left_low
     issue.time_left_high = candidate.time_left_high
-    issue.review_flag = needs_review(candidate.time_left_low, candidate.time_left_high, cfg)
+    # A trial that asked for human review keeps that flag when the edge refreshes
+    # the candidate; only a new trial may clear it.
+    issue.review_flag = (
+        needs_review(candidate.time_left_low, candidate.time_left_high, cfg)
+        or issue.status == "HUMAN_REVIEW"
+    )
     issue.evidence_json = evidence
     issue.updated_at = utcnow()
     session.flush()
@@ -140,8 +145,30 @@ def override_rate(session: Session) -> dict[str, Any]:
     }
 
 
-def summary(issue: Issue, action: str | None = None) -> dict[str, Any]:
-    """One row of the ranked list (FR-RK-06)."""
+def latest_trials(session: Session, issue_ids: list[int]) -> dict[int, Trial]:
+    """The newest trial per issue, for the verdict shown beside each row."""
+    if not issue_ids:
+        return {}
+    latest: dict[int, Trial] = {}
+    rows = session.scalars(select(Trial).where(Trial.issue_id.in_(issue_ids)).order_by(Trial.id))
+    for trial in rows:
+        latest[trial.issue_id] = trial
+    return latest
+
+
+def _verdict_action(verdict: dict[str, Any] | None) -> str | None:
+    actions = (verdict or {}).get("actions") or []
+    return str(actions[0]) if actions else None
+
+
+def summary(issue: Issue, action: str | None = None, trial: Trial | None = None) -> dict[str, Any]:
+    """One row of the ranked list (FR-RK-06).
+
+    ``trial`` is the issue's latest SIDANG MESIN trial; its verdict and first
+    recommended action travel with the row, so the dashboard shows the outcome
+    without a second request. No trial means no verdict, never a guessed one.
+    """
+    verdict = trial.verdict_json if trial is not None else None
     return {
         "id": issue.id,
         "asset_id": issue.asset_id,
@@ -154,8 +181,12 @@ def summary(issue: Issue, action: str | None = None) -> dict[str, Any]:
         "excess_kw": issue.excess_kw,
         "time_left_days": {"low": issue.time_left_low, "high": issue.time_left_high},
         "review_flag": issue.review_flag,
-        "verdict": None,
-        "recommended_action": action,
+        "verdict": verdict,
+        "disposition": trial.disposition if trial is not None else None,
+        "trial_id": trial.id if trial is not None else None,
+        "cached": bool(trial.cached) if trial is not None else False,
+        "mock": bool(trial.mock) if trial is not None else False,
+        "recommended_action": action or _verdict_action(verdict),
         "created_at": _iso(issue.created_at),
         "updated_at": _iso(issue.updated_at),
     }
@@ -184,7 +215,7 @@ def issue_detail(session: Session, issue: Issue, cfg: AppConfig) -> dict[str, An
     trials = session.scalars(
         select(Trial).where(Trial.issue_id == issue.id).order_by(Trial.id)
     ).all()
-    detail = summary(issue)
+    detail = summary(issue, trial=trials[-1] if trials else None)
     detail.update(
         {
             "asset_type": asset.type if asset is not None else None,

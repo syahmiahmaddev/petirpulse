@@ -39,6 +39,7 @@ from backend.app.events import HUB, ISSUES, EventHub
 from backend.app.ledger import record_work_order_fixed_entries
 from backend.app.models import Issue, WorkOrder, utcnow
 from backend.app.repositories import ops
+from backend.app.services.issues import latest_trials
 from backend.app.services.issues import summary as issue_summary
 from backend.app.work_orders import (
     CLOSED,
@@ -265,7 +266,8 @@ class WorkOrderService:
         if issue is not None:
             issue.status = "RESOLVED"
             issue.updated_at = utcnow()
-            self.hub.publish(ISSUES, "issue_updated", issue_summary(issue))
+            trial = latest_trials(self.session, [issue.id]).get(issue.id)
+            self.hub.publish(ISSUES, "issue_updated", issue_summary(issue, trial=trial))
         self._publish("work_order_updated", order)
         return True
 

@@ -25,6 +25,7 @@ import { ArrowLeft } from "lucide-react";
 
 import ActualVsExpectedChart from "@/components/ActualVsExpectedChart";
 import DoseMeter from "@/components/DoseMeter";
+import TrialResult from "@/components/TrialResult";
 import SensorHealthList from "@/components/SensorHealthList";
 import AppShell from "@/components/AppShell";
 import { Stagger, StaggerItem } from "@/components/motion";
@@ -123,6 +124,8 @@ export default function AssetPage() {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
+  /** Bumped after a trial so the issue, verdict and work orders reload. */
+  const [reloadKey, setReloadKey] = useState(0);
   const [trials, setTrials] = useState<Record<number, Trial>>({});
   const [trialLoading, setTrialLoading] = useState<Record<number, boolean>>({});
   const [trialErrors, setTrialErrors] = useState<Record<number, string>>({});
@@ -225,7 +228,7 @@ export default function AssetPage() {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [load, reloadKey]);
 
   // Fetched issues plus any live frame for this asset, ranked.
   const issues = useMemo(() => {
@@ -313,8 +316,11 @@ export default function AssetPage() {
       return next;
     });
     try {
-      const result = await postTrial(issueId);
+      const started = await postTrial(issueId);
+      const result = await getTrial(started.trial_id);
       setTrials((prev) => ({ ...prev, [issueId]: result }));
+      // The trial moves the issue on (status, verdict, work order): reload it.
+      setReloadKey((key) => key + 1);
     } catch (caught) {
       setTrialErrors((prev) => ({ ...prev, [issueId]: describeError(caught) }));
     } finally {
@@ -403,7 +409,7 @@ export default function AssetPage() {
                                 {tKey(`kind.${issue.kind}`)}
                               </span>
                               <IssueStatusBadge status={issue.status} theme={LIGHT} />
-                              {issue.review_flag ? (
+                              {issue.review_flag && issue.status !== "HUMAN_REVIEW" ? (
                                 <StatusBadge
                                   tone="warning"
                                   label={t("issue.reviewFlag")}
@@ -419,86 +425,19 @@ export default function AssetPage() {
                             </p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {t("ranked.recommendedAction")}:{" "}
-                              {issue.recommended_action ?? t("ranked.recommendedAction.pending")}
+                              {issue.recommended_action ??
+                                (issue.trial_id
+                                  ? t("ranked.recommendedAction.none")
+                                  : t("ranked.recommendedAction.pending"))}
                             </p>
 
-                            <div className="mt-2 space-y-2">
-                              <button
-                                type="button"
-                                onClick={() => void runTrialForIssue(issue.id)}
-                                disabled={trialLoading[issue.id] === true}
-                                className="rounded-md border border-border bg-white/[0.03] px-2.5 py-1 text-xs text-slate-200 transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                {trialLoading[issue.id] ? t("common.loading") : "Run AI trial"}
-                              </button>
-
-                              {trialErrors[issue.id] ? (
-                                <p role="alert" className="text-xs text-rose-200">
-                                  {trialErrors[issue.id]}
-                                </p>
-                              ) : null}
-
-                              {trials[issue.id] ? (
-                                <div className="rounded-md border border-border/60 bg-white/[0.02] p-2.5 text-xs text-slate-200">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-medium">Disposition: {trials[issue.id].disposition}</span>
-                                    {trials[issue.id].cached ? (
-                                      <StatusBadge tone="info" label="cached" theme={LIGHT} />
-                                    ) : null}
-                                    {trials[issue.id].mock ? (
-                                      <StatusBadge tone="neutral" label="mock" theme={LIGHT} />
-                                    ) : null}
-                                    {trials[issue.id].review_flag ? (
-                                      <StatusBadge tone="warning" label={t("issue.reviewFlag")} theme={LIGHT} />
-                                    ) : null}
-                                  </div>
-                                  {trials[issue.id].verdict?.needs_human_confirmation ? (
-                                    <p className="mt-2 text-amber-200">Needs human confirmation</p>
-                                  ) : null}
-                                  {trials[issue.id].verdict ? (
-                                    <div className="mt-2 space-y-1">
-                                      <p>
-                                        <span className="text-muted-foreground">Verdict: </span>
-                                        {trials[issue.id].verdict!.cause}
-                                      </p>
-                                      <p>
-                                        <span className="text-muted-foreground">Confidence: </span>
-                                        {Math.round(trials[issue.id].verdict!.confidence * 100)}%
-                                      </p>
-                                      <p>
-                                        <span className="text-muted-foreground">Priority: </span>
-                                        {trials[issue.id].verdict!.priority}
-                                      </p>
-                                      {(() => {
-                                        const tld = trials[issue.id].verdict!.time_left_days as unknown;
-                                        if (tld === null || tld === undefined) return null;
-                                        const label = Array.isArray(tld)
-                                          ? `${tld[0]}–${tld[1]} days`
-                                          : `${tld} days`;
-                                        return (
-                                          <p>
-                                            <span className="text-muted-foreground">Time left: </span>
-                                            {label}
-                                          </p>
-                                        );
-                                      })()}
-                                      <p>{trials[issue.id].verdict!.reason}</p>
-                                      {trials[issue.id].verdict!.actions.length > 0 ? (
-                                        <ul className="list-disc pl-4">
-                                          {trials[issue.id].verdict!.actions.map((action, index) => (
-                                            <li key={`${issue.id}-${index}`}>{action}</li>
-                                          ))}
-                                        </ul>
-                                      ) : null}
-                                    </div>
-                                  ) : (
-                                    <p className="mt-2 text-muted-foreground">
-                                      {trials[issue.id].error ?? "No verdict returned."}
-                                    </p>
-                                  )}
-                                </div>
-                              ) : null}
-                            </div>
+                            <TrialResult
+                              trial={trials[issue.id]}
+                              loading={trialLoading[issue.id] === true}
+                              error={trialErrors[issue.id]}
+                              onRun={() => void runTrialForIssue(issue.id)}
+                              theme={LIGHT}
+                            />
                           </li>
                         ))}
                       </ul>

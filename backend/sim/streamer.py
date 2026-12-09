@@ -518,6 +518,7 @@ class SimEngine:
                 "seed": self.config.seed,
                 "days": self.config.days,
                 "interval_minutes": self.config.interval_minutes,
+                "training_days": self.config.training_days,
                 "power_factor": self.config.power_factor,
             },
         }

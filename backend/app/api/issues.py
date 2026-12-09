@@ -29,8 +29,9 @@ def list_issues(session: SessionDep, cfg: ConfigDep) -> dict[str, Any]:
     rule 6). They are read from config on every call, never cached.
     """
     ranked = issue_service.ranked_issues(session)
+    trials = issue_service.latest_trials(session, [issue.id for issue in ranked])
     return {
-        "issues": [issue_service.summary(issue) for issue in ranked],
+        "issues": [issue_service.summary(issue, trial=trials.get(issue.id)) for issue in ranked],
         "count": len(ranked),
         "override_rate": issue_service.override_rate(session),
         "weights": dict(cfg.ranking.weights),

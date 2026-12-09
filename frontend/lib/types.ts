@@ -40,7 +40,13 @@ export type Disposition = "WORK_ORDER" | "MONITOR" | "HUMAN_REVIEW";
  * `AWAITING_TRIAL` is the only open status until Phase 6; `RESOLVED` and
  * `REJECTED` are the closed ones (`repositories/ops.py`).
  */
-export type IssueStatus = "AWAITING_TRIAL" | "RESOLVED" | "REJECTED";
+export type IssueStatus =
+  | "AWAITING_TRIAL"
+  | "WORK_ORDER"
+  | "MONITOR"
+  | "HUMAN_REVIEW"
+  | "RESOLVED"
+  | "REJECTED";
 
 /** SPD status computed by the backend from the configured thresholds. */
 export type SpdStatus = "OK" | "WARNING" | "CRITICAL" | "UNKNOWN";
@@ -251,6 +257,13 @@ export interface IssueSummary {
   time_left_days: TimeLeftDays;
   review_flag: boolean;
   verdict: Verdict | null;
+  /** The latest trial's disposition, or null before any trial. */
+  disposition?: Disposition | null;
+  trial_id?: number | null;
+  /** True when the verdict came from the offline cache (FR-TR-11). */
+  cached?: boolean;
+  /** True when the verdict came from the mock LLM provider. */
+  mock?: boolean;
   recommended_action: string | null;
   created_at: string;
   updated_at: string;
@@ -264,10 +277,26 @@ export interface IssueSummary {
 export interface Verdict {
   cause: VerdictCause;
   confidence: number;
+  priority: "HIGH" | "MEDIUM" | "LOW";
+  reason: string;
+  actions: string[];
+  /** `[low, high]` days, or null when the judge gave no range. */
+  time_left_days: [number, number] | null;
+  needs_human_confirmation: boolean;
+}
+
+/** `POST /api/issues/{id}/trial`: the outcome of one SIDANG MESIN run. */
+export interface TrialStartResult {
+  trial_id: number;
+  issue_id: number;
   disposition: Disposition;
-  time_left_days: TimeLeftDays | null;
-  evidence_ids: string[];
-  summary: string;
+  review_flag: boolean;
+  cached: boolean;
+  mock: boolean;
+  verdict: Verdict | null;
+  work_order_id: number | null;
+  ticket_ids: number[];
+  error: string | null;
 }
 
 export interface OverrideRate {
@@ -536,6 +565,8 @@ export interface SimState {
     days: number;
     interval_minutes: number;
     power_factor: number;
+    /** The edge's baseline training period; faults should start after it. */
+    training_days?: number;
   };
 }
 
@@ -575,15 +606,8 @@ export interface SimRepairResponse {
 
 // -- REST: trials (Phase 6) ------------------------------------------------
 
-export interface TrialVerdict {
-  cause: VerdictCause;
-  confidence: number;
-  priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  reason: string;
-  actions: string[];
-  time_left_days: number | null;
-  needs_human_confirmation: boolean;
-}
+/** The verdict stored on a trial; the same shape as `Verdict`. */
+export type TrialVerdict = Verdict;
 
 export interface Trial {
   trial_id: number;
