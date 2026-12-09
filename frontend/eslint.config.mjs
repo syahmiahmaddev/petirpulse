@@ -13,7 +13,15 @@ const eslintConfig = [
   {
     // Build output and generated route types are not source: linting them reports
     // over a thousand errors from vendor chunks that no one wrote or reviews.
-    ignores: [".next/**", "out/**", "build/**", "next-env.d.ts"],
+    // `.stale-build-artifacts/` holds a previous `.next` that was moved aside
+    // rather than deleted, so it needs the same exclusion.
+    ignores: [
+      ".next/**",
+      "out/**",
+      "build/**",
+      "next-env.d.ts",
+      ".stale-build-artifacts/**",
+    ],
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
