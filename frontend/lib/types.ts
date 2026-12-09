@@ -146,9 +146,33 @@ export interface MessagePayloads {
   work_order_updated: WorkOrder;
   link_status: LinkStatus;
   byte_counter: ByteCounter;
+  work_order_delivered: WorkOrderDelivery;
+  maintenance_recorded: MaintenanceRecord;
+  TrialStarted: TrialStartedEvent;
+  VerdictReady: VerdictReadyEvent;
 }
 
 export type MessageKind = keyof MessagePayloads;
+
+/** `/ws/issues` `TrialStarted`: a trial began for an issue. */
+export interface TrialStartedEvent {
+  issue_id: number;
+  asset_id: string;
+  trial_id?: number | null;
+}
+
+/** `/ws/issues` `VerdictReady`: a trial finished. */
+export interface VerdictReadyEvent {
+  issue_id: number;
+  asset_id: string;
+  trial_id: number;
+  disposition: Disposition;
+  review_flag: boolean;
+  cached: boolean;
+  mock: boolean;
+  verdict: Verdict | null;
+  work_order_id: number | null;
+}
 
 /** Envelope narrowed by its `type` — handy for exhaustive switches. */
 export type TypedEnvelope<K extends MessageKind = MessageKind> = {
@@ -474,6 +498,102 @@ export interface LedgerResponse {
   metrics: LedgerMetric[];
   label: string;
   emission_factor: LedgerEmissionFactor;
+}
+
+// -- REST: maintenance (technician inspections) ----------------------------
+
+export type InspectionCondition = "GOOD" | "FAIR" | "POOR";
+export type InspectionAction = "INSPECTED" | "CLEANED" | "ADJUSTED" | "REPAIRED" | "REPLACED_PART";
+export type InspectionField = "vibration_mm_s" | "temp_c" | "current_a";
+
+export interface InspectionFinding {
+  value: number;
+  history: number;
+  method: "first" | "pct_change" | "z_score";
+  mean: number | null;
+  std: number | null;
+  z: number | null;
+  previous: number | null;
+  pct_change: number | null;
+  flagged: boolean;
+}
+
+export interface InspectionComparison {
+  status: "FIRST_RECORD" | "NORMAL" | "ANOMALOUS";
+  flagged_fields: InspectionField[];
+  previous_condition: InspectionCondition | null;
+  condition_worsened: boolean;
+  severity: number;
+  findings: Partial<Record<InspectionField, InspectionFinding>>;
+  records_compared: number;
+  thresholds: { z: number; pct_change: number; min_history_for_z: number };
+}
+
+export interface MaintenanceRecord {
+  id: number;
+  asset_id: string;
+  work_order_id: number | null;
+  issue_id: number | null;
+  technician: string;
+  vibration_mm_s: number | null;
+  temp_c: number | null;
+  current_a: number | null;
+  condition: InspectionCondition;
+  action_taken: InspectionAction;
+  notes: string;
+  comparison: InspectionComparison;
+  recorded_at: string;
+  /** Only on the POST response and the live frame. */
+  issue_created?: boolean;
+}
+
+export interface MaintenanceCreate {
+  technician: string;
+  condition: InspectionCondition;
+  action_taken: InspectionAction;
+  notes?: string;
+  vibration_mm_s?: number | null;
+  temp_c?: number | null;
+  current_a?: number | null;
+  work_order_id?: number | null;
+}
+
+export interface MaintenanceList {
+  records: MaintenanceRecord[];
+  count: number;
+}
+
+// -- REST: work orders (phone) ---------------------------------------------
+
+export interface WorkOrderList {
+  work_orders: WorkOrder[];
+  count: number;
+}
+
+/** `POST /api/work-orders/{id}/delivered` and the `work_order_delivered` frame. */
+export interface WorkOrderDelivery extends WorkOrder {
+  delivery_s: number | null;
+  delivery_target_s: number;
+}
+
+// -- REST: storm map ---------------------------------------------------------
+
+export interface StrikePoint {
+  ts: string;
+  lat: number;
+  lon: number;
+  distance_km: number;
+  strength_ka: number;
+  east_km: number;
+  north_km: number;
+}
+
+export interface StrikeMap {
+  site: { lat: number; lon: number };
+  correlation_radius_km: number;
+  strikes: StrikePoint[];
+  count: number;
+  simulated: boolean;
 }
 
 // -- REST: network ---------------------------------------------------------

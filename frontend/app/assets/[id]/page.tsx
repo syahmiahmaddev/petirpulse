@@ -25,6 +25,8 @@ import { ArrowLeft } from "lucide-react";
 
 import ActualVsExpectedChart from "@/components/ActualVsExpectedChart";
 import DoseMeter from "@/components/DoseMeter";
+import InspectionForm from "@/components/inspection/InspectionForm";
+import InspectionHistory from "@/components/inspection/InspectionHistory";
 import TrialResult from "@/components/TrialResult";
 import SensorHealthList from "@/components/SensorHealthList";
 import AppShell from "@/components/AppShell";
@@ -45,6 +47,7 @@ import {
   getIssue,
   getIssues,
   getSurgeHistory,
+  getMaintenance,
   getTrial,
   postTrial,
 } from "@/lib/api";
@@ -60,6 +63,7 @@ import type {
   TimelineResponse,
   Trial,
   WorkOrderBrief,
+  MaintenanceRecord,
 } from "@/lib/types";
 import { useLiveEvents } from "@/lib/useLiveEvents";
 
@@ -116,6 +120,7 @@ export default function AssetPage() {
   const [asset, setAsset] = useState<AssetDetail | null>(null);
   const [allAssets, setAllAssets] = useState<AssetsResponse | null>(null);
   const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
+  const [inspections, setInspections] = useState<MaintenanceRecord[]>([]);
   const [surges, setSurges] = useState<{ events: SurgeHistoryEvent[]; counts: Record<SurgeClass, number> } | null>(null);
   const [ownIssues, setOwnIssues] = useState<IssueSummary[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrderBrief[]>([]);
@@ -145,6 +150,11 @@ export default function AssetPage() {
         setAllAssets(assetsResponse);
         setTimeline(timelineResponse);
         setSurges(surgeResponse);
+        // Inspection history is supplementary: a failure leaves it empty
+        // rather than failing the whole page.
+        getMaintenance(assetId, signal)
+          .then((response) => setInspections(response.records))
+          .catch(() => undefined);
         setNotFound(false);
         setError(null);
 
@@ -535,6 +545,17 @@ export default function AssetPage() {
               />
 
               <SurgeHistory events={surgeRows} counts={surgeCounts} theme={LIGHT} />
+
+              <InspectionHistory records={inspections}>
+                <div className="border-t border-border pt-4">
+                  <p className="mb-3 text-sm font-medium text-white">{t("phone.logStandalone")}</p>
+                  <InspectionForm
+                    assetIds={[assetId]}
+                    defaultAsset={assetId}
+                    onSaved={() => setReloadKey((key) => key + 1)}
+                  />
+                </div>
+              </InspectionHistory>
             </StaggerItem>
           </Stagger>
         )}

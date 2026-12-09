@@ -13,6 +13,7 @@ before it is compared or serialised: SQLite returns naive values for
 
 from __future__ import annotations
 
+import math
 import os
 from datetime import timedelta
 from typing import Annotated, Any
@@ -145,6 +146,49 @@ def recommendations(
         "forecast_unavailable": False,
         "actions": actions,
         "forecast": forecast,
+    }
+
+
+KM_PER_DEG_LAT = 111.0
+
+
+@router.get("/strikes")
+def strike_map(
+    session: SessionDep,
+    cfg: ConfigDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> dict[str, Any]:
+    """Recent strikes placed around the building, for the storm map (FR-STM-03).
+
+    ``east_km`` and ``north_km`` are offsets from ``storm_mode.site_lat/lon`` on
+    a flat-earth approximation, which is accurate to well under a percent at the
+    few-kilometre scale the map shows. Newest first.
+    """
+    site_lat = cfg.storm_mode.site_lat
+    site_lon = cfg.storm_mode.site_lon
+    km_per_deg_lon = KM_PER_DEG_LAT * math.cos(math.radians(site_lat))
+    rows = list(
+        session.scalars(
+            select(StrikeModel).order_by(StrikeModel.ts.desc(), StrikeModel.id.desc()).limit(limit)
+        )
+    )
+    return {
+        "site": {"lat": site_lat, "lon": site_lon},
+        "correlation_radius_km": cfg.surge.correlation_radius_km,
+        "strikes": [
+            {
+                "ts": as_utc(row.ts).isoformat(),
+                "lat": row.lat,
+                "lon": row.lon,
+                "distance_km": round(row.distance_km, 3),
+                "strength_ka": row.strength_ka,
+                "east_km": round((row.lon - site_lon) * km_per_deg_lon, 3),
+                "north_km": round((row.lat - site_lat) * KM_PER_DEG_LAT, 3),
+            }
+            for row in rows
+        ],
+        "count": len(rows),
+        "simulated": True,
     }
 
 

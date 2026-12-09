@@ -130,6 +130,10 @@ class MaintenanceConfig(BaseModel):
 
 class StormModeConfig(BaseModel):
     forecast_lead_minutes: int = 30
+    # The building, for the storm map. Synthetic, matching the simulator's
+    # proposed site; replace with the real site when there is one.
+    site_lat: float = 3.1390
+    site_lon: float = 101.6869
 
 
 class NetworkConfig(BaseModel):

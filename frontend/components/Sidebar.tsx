@@ -26,9 +26,9 @@ import {
   House,
   LayoutGrid,
   Leaf,
-  Radio,
-  Smartphone,
   type LucideIcon,
+  RadioTower,
+  Smartphone,
 } from "lucide-react";
 
 import BrandMark from "@/components/BrandMark";
@@ -143,20 +143,20 @@ export default function Sidebar({ assets, channels }: SidebarProps) {
           />
           <NavLink
             href="/network"
-            icon={Radio}
-            label="5G & Edge"
+            icon={RadioTower}
+            label={t("nav.network")}
             active={pathname === "/network"}
           />
           <NavLink
             href="/ledger"
             icon={Leaf}
-            label="Sustainability"
+            label={t("nav.ledger")}
             active={pathname === "/ledger"}
           />
           <NavLink
             href="/phone"
             icon={Smartphone}
-            label="Technician Phone"
+            label={t("nav.phone")}
             active={pathname === "/phone"}
           />
         </div>

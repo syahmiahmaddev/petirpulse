@@ -92,6 +92,9 @@ maintenance:
 
 storm_mode:
   forecast_lead_minutes: 30
+  # Synthetic building location (no real address), same as the simulator's.
+  site_lat: 3.1390
+  site_lon: 101.6869
 
 network:
   link_update_seconds: 5

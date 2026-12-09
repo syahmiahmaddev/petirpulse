@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   ClipboardCheck,
+  Gauge,
   Languages,
   Play,
   Signal,
@@ -29,8 +30,10 @@ import {
   getIssues,
   getWorkOrder,
   patchWorkOrder,
+  postWorkOrderDelivered,
   postWorkOrderFeedback,
 } from "@/lib/api";
+import InspectionForm from "@/components/inspection/InspectionForm";
 import type { IssueSummary, WorkOrder } from "@/lib/types";
 import { useLiveEvents } from "@/lib/useLiveEvents";
 
@@ -54,6 +57,7 @@ const COPY: Record<
     startWork: string;
     markFixed: string;
     recordFinding: string;
+    logInspection: string;
     submitFinding: string;
     causeLabel: string;
     notesLabel: string;
@@ -72,6 +76,7 @@ const COPY: Record<
     startWork: "Start work",
     markFixed: "Mark as fixed",
     recordFinding: "Record finding",
+    logInspection: "Log inspection readings",
     submitFinding: "Save finding",
     causeLabel: "Confirmed cause",
     notesLabel: "Technician notes",
@@ -89,6 +94,7 @@ const COPY: Record<
     startWork: "Mula kerja",
     markFixed: "Tanda selesai dibaiki",
     recordFinding: "Rekod dapatan",
+    logInspection: "Catat bacaan pemeriksaan",
     submitFinding: "Simpan dapatan",
     causeLabel: "Punca disahkan",
     notesLabel: "Nota juruteknik",
@@ -114,6 +120,7 @@ export default function PhonePage() {
   const [falseAlarm, setFalseAlarm] = useState(false);
   const [feedbackSavedId, setFeedbackSavedId] = useState<number | null>(null);
   const [isCellular, setIsCellular] = useState(false);
+  const [inspectionOpenId, setInspectionOpenId] = useState<number | null>(null);
 
   const text = COPY[lang];
 
@@ -158,6 +165,13 @@ export default function PhonePage() {
       }
       collected.sort((a, b) => (b.order.created_at ?? "").localeCompare(a.order.created_at ?? ""));
       setItems(collected);
+      // FR-NET-07: confirm receipt of every order this phone now holds; the
+      // first confirmation stamps sent_at, later ones change nothing.
+      for (const item of collected) {
+        if (item.order.id > 0 && !item.order.sent_at) {
+          postWorkOrderDelivered(item.order.id).catch(() => undefined);
+        }
+      }
       setError(null);
     } catch (caught) {
       if (signal?.aborted) return;
@@ -373,6 +387,17 @@ export default function PhonePage() {
                   <button
                     type="button"
                     onClick={() =>
+                      setInspectionOpenId((prev) => (prev === order.id ? null : order.id))
+                    }
+                    className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-volt/40 bg-volt/10 px-3 py-2.5 text-xs font-medium text-white active:bg-volt/20"
+                  >
+                    <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+                    {text.logInspection}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
                       setFeedbackOpenId((prev) => (prev === order.id ? null : order.id))
                     }
                     className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-medium text-slate-200 active:bg-white/10"
@@ -381,6 +406,21 @@ export default function PhonePage() {
                     {text.recordFinding}
                   </button>
                 </div>
+
+                {inspectionOpenId === order.id && order.asset_id ? (
+                  <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3">
+                    {/* Saved against this order and compared with the asset's
+                        earlier inspections; the latest ones go into SIDANG
+                        MESIN's evidence packet. */}
+                    <InspectionForm
+                      assetIds={[order.asset_id]}
+                      defaultAsset={order.asset_id}
+                      workOrderId={order.id}
+                      locale={lang}
+                      onCancel={() => setInspectionOpenId(null)}
+                    />
+                  </div>
+                ) : null}
 
                 {feedbackSavedId === order.id ? (
                   <p className="mt-2 text-xs text-emerald-300">{text.savedFinding}</p>

@@ -1,4 +1,3 @@
-
 """Operational database SQLAlchemy models (TDD section 6, TR-DAT-06)."""
 
 from __future__ import annotations
@@ -151,9 +150,7 @@ class Trial(Base):
     prompt_version: Mapped[str] = mapped_column(String(32), nullable=False, default="v1")
     tokens_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    timings_json: Mapped[dict[str, Any]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
+    timings_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

@@ -37,6 +37,7 @@ import { Boxes, ClipboardList, Cpu, Search, TriangleAlert } from "lucide-react";
 import ActiveIssues from "@/components/ActiveIssues";
 import RecentWorkOrders, { type RecentWorkOrderRow } from "@/components/RecentWorkOrders";
 import AppShell, { PageHeader } from "@/components/AppShell";
+import PhoneQr from "@/components/PhoneQr";
 import { Stagger, StaggerItem } from "@/components/motion";
 import StatusBadge, {
   IssueStatusBadge,
@@ -337,7 +338,12 @@ export default function HomePage() {
           <PageHeader
             title={t("ranked.title")}
             description={t("ranked.subtitle")}
-            aside={<ProvenanceTag kind="simulated" theme={LIGHT} />}
+            aside={
+              <>
+                <PhoneQr />
+                <ProvenanceTag kind="simulated" theme={LIGHT} />
+              </>
+            }
           />
         </StaggerItem>
 
