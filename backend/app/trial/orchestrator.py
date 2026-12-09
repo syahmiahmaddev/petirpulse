@@ -142,6 +142,14 @@ def _budget_s(cfg: AppConfig) -> float:
 UNTRUSTED_IN_PACKET_REASON = "SensorDoctor marks a sensor on this asset UNTRUSTED."
 
 
+def _evidence_sufficient(packet: Any) -> bool:
+    """The packet's own coverage verdict; packets without one count as sufficient."""
+    for item in packet.items:
+        if item.section == "coverage":
+            return bool(item.data.get("sufficient", True))
+    return True
+
+
 def _untrusted_sensor_evidence(packet: Any) -> list[str]:
     """Evidence ids of sensor-health items that list an UNTRUSTED sensor."""
     ids: list[str] = []
@@ -152,6 +160,7 @@ def _untrusted_sensor_evidence(packet: Any) -> list[str]:
         if any(sensor.get("trust") == "UNTRUSTED" for sensor in sensors):
             ids.append(item.id)
     return ids
+
 
 async def _timed(
     role: str,
@@ -387,6 +396,11 @@ async def run_trial(
     else:
         disposition, review_flag = decide(verdict, witness_for_decide, trial_cfg)
         error = "; ".join(failure_notes) or None
+        if not _evidence_sufficient(packet):
+            # Too little measured or reported data for an automatic decision:
+            # a person decides, whatever the Judge concluded (FR-TR-09 spirit).
+            disposition = Disposition.HUMAN_REVIEW
+            review_flag = True
 
     work_order_id: int | None = None
     ticket_ids: tuple[int, ...] = ()

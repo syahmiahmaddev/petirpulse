@@ -329,6 +329,18 @@ export function postSimRepair(body: SimRepairRequest): Promise<SimRepairResponse
   return request<SimRepairResponse>("/api/sim/repair", { method: "POST", body });
 }
 
+/** `POST /api/demo/technician-seed` (DEMO_MODE): labelled demo jobs for the phone. */
+export interface DemoSeedResult {
+  work_orders_created: number[];
+  inspections_created: number;
+  already_seeded: string[];
+  demo: true;
+}
+
+export function postDemoTechnicianSeed(): Promise<DemoSeedResult> {
+  return request<DemoSeedResult>("/api/demo/technician-seed", { method: "POST" });
+}
+
 export function postSimReset(): Promise<SimState> {
   return request<SimState>("/api/sim/reset", { method: "POST" });
 }

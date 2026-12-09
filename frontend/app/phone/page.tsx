@@ -20,6 +20,7 @@ import {
   Languages,
   Play,
   Signal,
+  Sparkles,
   WifiOff,
   Wrench,
 } from "lucide-react";
@@ -30,10 +31,12 @@ import {
   getIssues,
   getWorkOrder,
   patchWorkOrder,
+  postDemoTechnicianSeed,
   postWorkOrderDelivered,
   postWorkOrderFeedback,
 } from "@/lib/api";
 import InspectionForm from "@/components/inspection/InspectionForm";
+import ThemeToggle from "@/components/ThemeToggle";
 import type { IssueSummary, WorkOrder } from "@/lib/types";
 import { useLiveEvents } from "@/lib/useLiveEvents";
 
@@ -67,6 +70,11 @@ const COPY: Record<
     reconnecting: string;
     real5g: string;
     savedFinding: string;
+    loadDemo: string;
+    loadingDemo: string;
+    demoHint: string;
+    demoTag: string;
+    demoNone: string;
   }
 > = {
   en: {
@@ -86,6 +94,11 @@ const COPY: Record<
     reconnecting: "Reconnecting…",
     real5g: "Real 5G link",
     savedFinding: "Finding saved to learning loop.",
+    loadDemo: "Load demo jobs",
+    loadingDemo: "Loading demo jobs…",
+    demoHint: "Demo jobs are labelled and never count in the impact ledger.",
+    demoTag: "Demo data",
+    demoNone: "The demo jobs are already loaded.",
   },
   ms: {
     title: "Suapan Juruteknik Lapangan",
@@ -104,6 +117,11 @@ const COPY: Record<
     reconnecting: "Menyambung semula…",
     real5g: "Pautan 5G sebenar",
     savedFinding: "Dapatan disimpan ke gelung pembelajaran.",
+    loadDemo: "Muat kerja demo",
+    loadingDemo: "Memuat kerja demo…",
+    demoHint: "Kerja demo dilabel dan tidak dikira dalam lejar impak.",
+    demoTag: "Data demo",
+    demoNone: "Kerja demo sudah dimuat.",
   },
 };
 
@@ -121,6 +139,8 @@ export default function PhonePage() {
   const [feedbackSavedId, setFeedbackSavedId] = useState<number | null>(null);
   const [isCellular, setIsCellular] = useState(false);
   const [inspectionOpenId, setInspectionOpenId] = useState<number | null>(null);
+  const [seeding, setSeeding] = useState(false);
+  const [seedNote, setSeedNote] = useState<string | null>(null);
 
   const text = COPY[lang];
 
@@ -209,6 +229,20 @@ export default function PhonePage() {
   );
   const wsClosed = live.issues.status === "closed";
 
+  async function handleLoadDemo() {
+    setSeeding(true);
+    setSeedNote(null);
+    try {
+      const result = await postDemoTechnicianSeed();
+      if (result.work_orders_created.length === 0) setSeedNote(text.demoNone);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : String(caught));
+    } finally {
+      setSeeding(false);
+    }
+  }
+
   async function handleTransition(orderId: number, state: "IN_PROGRESS" | "FIXED") {
     setBusyId(orderId);
     setError(null);
@@ -245,7 +279,7 @@ export default function PhonePage() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#060a14] px-4 pb-12 pt-5 text-slate-100">
+    <div className="mx-auto min-h-screen max-w-md bg-background px-4 pb-12 pt-5 text-slate-100">
       <header className="flex items-center justify-between gap-2 border-b border-white/10 pb-4">
         <div>
           <div className="flex items-center gap-2">
@@ -255,6 +289,8 @@ export default function PhonePage() {
           <p className="mt-0.5 text-xs text-slate-400">{text.subtitle}</p>
         </div>
 
+        <div className="flex items-center gap-2">
+        <ThemeToggle />
         <button
           type="button"
           onClick={() => setLang((l) => (l === "en" ? "ms" : "en"))}
@@ -263,6 +299,7 @@ export default function PhonePage() {
           <Languages className="h-3.5 w-3.5" aria-hidden="true" />
           {lang === "en" ? "BM" : "EN"}
         </button>
+        </div>
       </header>
 
       {/* Connection status bar */}
@@ -315,7 +352,17 @@ export default function PhonePage() {
           <p className="py-10 text-center text-sm text-slate-400">Loading…</p>
         ) : mergedItems.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-8 text-center text-sm text-slate-400">
-            {text.empty}
+            <p>{text.empty}</p>
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={() => void handleLoadDemo()}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-volt px-4 py-2.5 text-xs font-semibold text-[#05070d] disabled:opacity-60"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              {seeding ? text.loadingDemo : text.loadDemo}
+            </button>
+            <p className="mt-2 text-[11px] text-slate-500">{text.demoHint}</p>
           </div>
         ) : (
           mergedItems.map(({ order, issue }) => {
@@ -328,7 +375,7 @@ export default function PhonePage() {
             return (
               <article
                 key={order.id}
-                className="rounded-2xl border border-white/10 bg-[#0c1222] p-4 shadow-lg"
+                className="rounded-2xl border border-white/10 bg-card p-4 shadow-lg"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -336,6 +383,11 @@ export default function PhonePage() {
                       {order.asset_id ?? issue?.asset_id ?? "ASSET"}
                     </span>
                     <span className="ml-2 font-mono text-xs text-slate-400">WO #{order.id}</span>
+                    {order.demo ? (
+                      <span className="ml-2 rounded-full border border-amber-300/40 px-2 py-px text-[10px] text-amber-200">
+                        {text.demoTag}
+                      </span>
+                    ) : null}
                   </div>
                   <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
                     {order.state}
@@ -433,7 +485,7 @@ export default function PhonePage() {
                       <select
                         value={cause}
                         onChange={(e) => setCause(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-white/15 bg-[#0c1222] px-2.5 py-2 text-xs text-white"
+                        className="mt-1 w-full rounded-lg border border-white/15 bg-card px-2.5 py-2 text-xs text-white"
                       >
                         <option value="LIGHTNING_DAMAGE">LIGHTNING_DAMAGE</option>
                         <option value="NORMAL_WEAR_FOULING">NORMAL_WEAR_FOULING</option>
@@ -450,7 +502,7 @@ export default function PhonePage() {
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="e.g. Replaced SPD module / cleaned condenser"
-                        className="mt-1 w-full rounded-lg border border-white/15 bg-[#0c1222] px-2.5 py-2 text-xs text-white"
+                        className="mt-1 w-full rounded-lg border border-white/15 bg-card px-2.5 py-2 text-xs text-white"
                       />
                     </label>
 
@@ -478,6 +530,21 @@ export default function PhonePage() {
           })
         )}
       </main>
+
+      {mergedItems.length > 0 ? (
+        <div className="mt-6 text-center">
+          <button
+            type="button"
+            disabled={seeding}
+            onClick={() => void handleLoadDemo()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-[11px] text-slate-300 disabled:opacity-60"
+          >
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            {seeding ? text.loadingDemo : text.loadDemo}
+          </button>
+          {seedNote ? <p className="mt-1 text-[11px] text-slate-500" role="status">{seedNote}</p> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

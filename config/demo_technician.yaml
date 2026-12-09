@@ -1,0 +1,45 @@
+# Demo data for the technician phone (POST /api/demo/technician-seed, DEMO_MODE only).
+#
+# Every record made from this file is tagged as demo data: the phone shows a
+# "Demo data" label on it, and the sustainability ledger and the learning loop
+# ignore it. It exists so the phone page has something to show before a
+# scenario has run. None of it is a measurement or a real job.
+technician: Demo technician
+
+work_orders:
+  - asset: CH-1
+    kind: DRIFT
+    failure_risk: 0.55
+    summary_en: >-
+      Demo job. CH-1 is drawing more power than its baseline. Inspect and clean
+      the condenser tubes, check the refrigerant charge, and log the readings.
+    summary_ms: >-
+      Kerja demo. CH-1 menggunakan kuasa lebih daripada garis dasarnya. Periksa
+      dan bersihkan tiub kondenser, semak cas penyejuk, dan rekod bacaan.
+  - asset: PU-1
+    kind: VIBRATION
+    failure_risk: 0.45
+    summary_en: >-
+      Demo job. PU-1 vibration has been rising. Check bearing lubrication and
+      shaft alignment, then record vibration, temperature and current.
+    summary_ms: >-
+      Kerja demo. Getaran PU-1 semakin meningkat. Semak pelinciran galas dan
+      penjajaran aci, kemudian rekod getaran, suhu dan arus.
+  - asset: SB-1
+    kind: INSPECTION
+    failure_risk: 0.35
+    summary_en: >-
+      Demo job. Check the SB-1 surge protection cartridges after the last storm
+      and thermal-scan the busbars.
+    summary_ms: >-
+      Kerja demo. Periksa kartrij perlindungan lonjakan SB-1 selepas ribut
+      terakhir dan imbas terma bar bas.
+
+# Earlier inspections, so a new inspection has a history to be compared with.
+inspections:
+  - {asset: CH-1, days_ago: 28, temp_c: 7.2, current_a: 410, condition: GOOD, action_taken: INSPECTED, notes: "Routine check."}
+  - {asset: CH-1, days_ago: 14, temp_c: 7.4, current_a: 418, condition: GOOD, action_taken: CLEANED, notes: "Strainers cleaned."}
+  - {asset: PU-1, days_ago: 28, vibration_mm_s: 2.0, temp_c: 40.0, current_a: 47, condition: GOOD, action_taken: INSPECTED, notes: "Routine check."}
+  - {asset: PU-1, days_ago: 14, vibration_mm_s: 2.4, temp_c: 41.5, current_a: 48, condition: GOOD, action_taken: INSPECTED, notes: "Slight hum at the drive end."}
+  - {asset: PU-2, days_ago: 21, vibration_mm_s: 1.8, temp_c: 39.0, current_a: 46, condition: GOOD, action_taken: INSPECTED, notes: "Routine check."}
+  - {asset: SB-1, days_ago: 21, temp_c: 31.0, current_a: 820, condition: GOOD, action_taken: INSPECTED, notes: "SPD indicators green."}

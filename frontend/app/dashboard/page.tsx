@@ -32,7 +32,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Boxes, ClipboardList, Cpu, Search, TriangleAlert, UserCheck } from "lucide-react";
+import { Boxes, ClipboardList, CloudLightning, Cpu, Search, TriangleAlert, UserCheck } from "lucide-react";
 
 import ActiveIssues from "@/components/ActiveIssues";
 import RecentWorkOrders, { type RecentWorkOrderRow } from "@/components/RecentWorkOrders";
@@ -340,6 +340,13 @@ export default function HomePage() {
             description={t("ranked.subtitle")}
             aside={
               <>
+                <Link
+                  href="/demo#thunder"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-flash/40 px-3 py-1 text-xs text-slate-100 transition-colors hover:border-flash hover:text-white"
+                >
+                  <CloudLightning aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {t("ranked.simulateStorm")}
+                </Link>
                 <PhoneQr />
                 <ProvenanceTag kind="simulated" theme={LIGHT} />
               </>
@@ -386,12 +393,11 @@ export default function HomePage() {
           <SummaryCard
             label={t("summary.overrideRate")}
             value={
-              issues === null
+              issues === null || issues.override_rate.rate === null
                 ? null
-                : issues.override_rate.rate === null
-                  ? t("summary.noVerdicts")
-                  : `${Math.round(issues.override_rate.rate * 100)}%`
+                : `${Math.round(issues.override_rate.rate * 100)}%`
             }
+            pendingLabel={issues === null ? undefined : t("summary.noVerdicts")}
             tone="info"
             icon={UserCheck}
           />

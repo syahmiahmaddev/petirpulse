@@ -113,8 +113,8 @@ def record_work_order_fixed_entries(
         return []
 
     issue = session.get(Issue, order.issue_id)
-    if issue is None:
-        return []
+    if issue is None or (issue.evidence_json or {}).get("demo_seed"):
+        return []  # demo jobs never count towards an estimate
 
     hours_unrepaired, hours_early, lead_days = _estimate_hours_for_issue(issue, order)
     excess_kw = float(issue.excess_kw or 0.0)
@@ -179,11 +179,17 @@ def record_work_order_fixed_entries(
     return entries
 
 
+def _is_demo_order(session: Session, work_order_id: int) -> bool:
+    order = session.get(WorkOrder, work_order_id)
+    issue = session.get(Issue, order.issue_id) if order is not None else None
+    return bool(issue is not None and (issue.evidence_json or {}).get("demo_seed"))
+
+
 def _count_parts_repaired(session: Session) -> int:
     """Count technician-confirmed part repairs (SPD, controller board, bearing)."""
     count = 0
     for fb in session.scalars(select(Feedback)):
-        if fb.false_alarm:
+        if fb.false_alarm or _is_demo_order(session, fb.work_order_id):
             continue
         notes_lower = (fb.notes or "").lower()
         cause = (fb.confirmed_cause or "").upper()

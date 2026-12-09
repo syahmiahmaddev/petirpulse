@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.api import trials as trials_api
+from backend.app.config import load_config
 from backend.app.trial.llm.base import LLMProviderError
 from backend.app.trial.orchestrator import TrialRateLimitError
 
@@ -34,7 +35,7 @@ def test_start_trial_returns_summary_and_detail(client: TestClient, issue: Any) 
     assert detail["defence"]["role"] == "DEFENCE"
     assert detail["witness"]["trust"] == "TRUSTED"
     assert detail["verdict"]["cause"] == "LIGHTNING_DAMAGE"
-    assert detail["prompt_version"] == "v1"
+    assert detail["prompt_version"] == load_config().trial.prompt_version
     assert set(detail["timings"]["agents"]) == {"PROSECUTOR", "DEFENCE", "WITNESS", "JUDGE"}
     assert detail["timings"]["total_duration_ms"] >= 0
 

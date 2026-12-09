@@ -315,3 +315,10 @@ def test_storm_closes_after_the_quiet_window_and_emits_a_summary(cfg: Any) -> No
     assert summary["strike_count"] == 1 and summary["surge_count"] == 1
     assert list(summary["dose_by_asset"]) == ["CH-1"] and summary["dose_by_asset"]["CH-1"] > 0
     assert "modelling assumption" in summary["dose_model"]
+
+
+def test_strikes_are_forwarded_to_the_core(cfg: Any) -> None:
+    """FR-SG-09 / FR-STM-03: post-storm triage and the strike map read the core's store."""
+    engine = EdgeEngine(cfg)
+    out = engine.handle(strike(0))
+    assert types_of(out).get("strike") == 1

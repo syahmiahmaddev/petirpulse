@@ -78,6 +78,10 @@ SIM_DEFAULTS: dict[str, Any] = {
     "strike_strength_ka_min": 10.0,  # proposed
     "strike_strength_ka_max": 120.0,  # proposed
     "direct_hit_probability": 0.25,  # proposed: strike within the surge radius
+    # Strikes that come with a scenario's lightning surges (storm demo, AT-05).
+    "scenario_strike_distance_km": 1.5,  # proposed: inside the correlation radius
+    "scenario_strike_lead_s": 1.0,  # proposed: the strike precedes its surge
+    "scenario_strike_strength_ka": 60.0,  # proposed: mid-range strike
     "surge_assets_per_strike": 2,  # proposed: assets sharing one SPD
     "surge_offset_floor_s": 0.2,  # proposed: inside surge.correlation_window_s
     "surge_offset_ceiling_share": 0.8,  # proposed: share of correlation_window_s

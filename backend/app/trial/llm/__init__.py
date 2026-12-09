@@ -23,7 +23,7 @@ def build_provider(cfg: AppConfig) -> LLMProvider:
     """Build the configured provider without ever logging its credentials."""
     provider = os.getenv("LLM_PROVIDER") or cfg.llm.provider
     if provider == "mock":
-        return MockLLMProvider()
+        return MockLLMProvider(evidence_aware=True)
     if provider != "openai_compatible":
         raise LLMProviderError(f"unsupported LLM provider {provider!r}")
     return OpenAICompatibleProvider(

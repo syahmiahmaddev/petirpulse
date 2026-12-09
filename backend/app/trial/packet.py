@@ -21,6 +21,9 @@ from backend.app.models import Issue
 from backend.app.repositories.evidence import EvidenceRepository
 from backend.app.services.maintenance import history as maintenance_history
 
+# Newest reading summaries copied into the packet, so agents see raw values too.
+LATEST_READINGS = 6
+
 
 class EvidenceItem(BaseModel):
     """One numbered, citable piece of evidence."""
@@ -31,6 +34,9 @@ class EvidenceItem(BaseModel):
     section: str
     summary: str
     data: dict[str, Any] = Field(default_factory=dict)
+    # Where the item comes from, so an agent (and a reader) can tell measured
+    # sensor data from what a technician reported or the system derived.
+    source: str = "system"
 
 
 class EvidencePacket(BaseModel):
@@ -142,13 +148,14 @@ def build_packet(
 
     items: list[EvidenceItem] = []
 
-    def add(section: str, summary: str, data: dict[str, Any]) -> None:
+    def add(section: str, summary: str, data: dict[str, Any], source: str = "system") -> None:
         items.append(
             EvidenceItem(
                 id=f"E{len(items) + 1}",
                 section=section,
                 summary=summary,
                 data=data,
+                source=source,
             )
         )
 
@@ -163,6 +170,7 @@ def build_packet(
             "excess_kw": issue.excess_kw,
             "time_left_days": list(time_left) if time_left else None,
         },
+        source="edge_detection",
     )
     add(
         "asset",
@@ -175,6 +183,7 @@ def build_packet(
             "rated_kw": asset.rated_kw,
             "spd_id": asset.spd_id,
         },
+        source="asset_register",
     )
     add(
         "window",
@@ -184,11 +193,28 @@ def build_packet(
             "end": _iso(window_end),
             "startup_hours_excluded": startup_hours,
         },
+        source="system",
     )
     add(
         "residuals",
         "Residual summary and daily values (positive means more power than expected).",
-        {"summary": residual_stats, "daily": daily_values},
+        {
+            "summary": residual_stats,
+            "daily": daily_values,
+            "latest": [
+                {
+                    "ts": _iso(reading.ts),
+                    "power_kw": round(reading.power, 3),
+                    "expected_kw": None if reading.expected is None else round(reading.expected, 3),
+                    "residual_kw": None if reading.residual is None else round(reading.residual, 3),
+                    "trust": reading.trust,
+                    "startup": reading.startup_flag,
+                }
+                for reading in readings[-LATEST_READINGS:]
+            ],
+            "reading_count": len(readings),
+        },
+        source="sensor_automatic",
     )
     add(
         "surge",
@@ -209,6 +235,7 @@ def build_packet(
             "asset_dose": dose.dose if dose else None,
             "spd_consumed_pct": dose.spd_consumed_pct if dose else None,
         },
+        source="sensor_automatic",
     )
     add(
         "sensor_health",
@@ -225,6 +252,7 @@ def build_packet(
                 for sensor in sensors
             ]
         },
+        source="sensor_doctor",
     )
     add(
         "context",
@@ -237,6 +265,7 @@ def build_packet(
             "weather_available": False,
             "occupancy_available": False,
         },
+        source="sensor_automatic",
     )
     add(
         "history",
@@ -263,6 +292,7 @@ def build_packet(
                 for trial in earlier_trials[:5]
             ],
         },
+        source="system_records",
     )
     inspections = maintenance_history(session, issue.asset_id, cfg.maintenance.packet_records)
     add(
@@ -297,11 +327,78 @@ def build_packet(
             ],
             "count": len(inspections),
         },
+        source="technician_reported",
     )
     add(
         "references",
         "Similar technician-confirmed cases retrieved by the learning loop (nearest neighbour).",
         {"cases": reference_cases_for_packet(issue, session, cfg)},
+        source="learning_loop",
+    )
+
+    references = next(item for item in items if item.section == "references").data["cases"]
+    untrusted = [sensor.id for sensor in sensors if sensor.trust == "UNTRUSTED"]
+    sufficient = len(residuals) >= cfg.trial.min_evidence_readings or len(inspections) > 0
+    available: list[str] = []
+    missing: list[str] = []
+
+    def note(present: bool, have: str, lack: str) -> None:
+        (available if present else missing).append(have if present else lack)
+
+    note(
+        len(residuals) > 0,
+        f"{len(residuals)} measured power readings with a baseline residual in the window",
+        "No measured readings with a baseline residual in the window",
+    )
+    note(bool(surges), f"{len(surges)} surge events on record", "No surge events on record")
+    # SensorDoctor reports a sensor only when its trust changes, so no rows
+    # means no fault was ever reported, not that the sensors went unchecked.
+    available.append(
+        f"SensorDoctor status for {len(sensors)} sensors"
+        + (f" ({len(untrusted)} UNTRUSTED)" if untrusted else "")
+        if sensors
+        else "SensorDoctor has reported no sensor fault on this asset"
+    )
+    note(
+        len(inspections) > 0,
+        f"{len(inspections)} technician inspections on record",
+        "No technician inspection on record for this asset",
+    )
+    note(
+        bool(earlier_trials),
+        f"{len(earlier_trials)} earlier trials for this asset",
+        "No earlier trial for this asset",
+    )
+    note(
+        bool(work_orders),
+        f"{len(work_orders)} earlier work orders",
+        "No maintenance work order history",
+    )
+    note(
+        bool(references),
+        f"{len(references)} similar confirmed cases",
+        "No similar confirmed case yet",
+    )
+    note(time_left is not None, "A time-left projection from the edge", "No time-left projection")
+    missing.append("Weather and occupancy are not stored by the core, so load context is limited")
+    add(
+        "coverage",
+        "What evidence this packet holds, what it lacks, and the assumptions behind it.",
+        {
+            "sufficient": sufficient,
+            "minimum_readings": cfg.trial.min_evidence_readings,
+            "available": available,
+            "missing": missing,
+            "assumptions": [
+                "Surge dose is a modelling assumption, not a validated surge-wear law.",
+                (
+                    "Expected power comes from a baseline learned on the first "
+                    f"{cfg.chillersense.training_days} days, assumed healthy."
+                ),
+                "Time-left ranges are trend projections, not measured remaining life.",
+            ],
+        },
+        source="derived",
     )
 
     return EvidencePacket(

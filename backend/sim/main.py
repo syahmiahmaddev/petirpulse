@@ -206,7 +206,10 @@ def forecast() -> dict[str, Any]:
     now = engine.clock.now
     # ``generator.storms`` already holds (start, end) datetimes (see
     # ``_build_context``); the schedule is generated once, so nothing hidden.
-    upcoming = [(start, end) for start, end in engine.generator.storms if end >= now]
+    # A scenario's own storm (its lightning strikes) is forecast too, so the
+    # storm demo gets its precaution warning before the first strike.
+    windows = [*engine.generator.storms, *engine.scenario_storms()]
+    upcoming = [(start, end) for start, end in windows if end >= now]
     if not upcoming:
         return {
             "next_storm_start": None,
@@ -351,13 +354,14 @@ async def stream(websocket: WebSocket) -> None:
     try:
         while True:
             sent_tick = _next_cursor(engine, sent_tick)
-            pending = engine.pending(sent_tick)
+            pending = engine.pending_ticks(sent_tick)
             if not pending:
                 await asyncio.sleep(SCHEDULER_RESOLUTION_S)
                 continue
-            for message in pending:
+            for _, message in pending:
                 await websocket.send_text(json.dumps(_envelope(message), default=str))
-            sent_tick = engine.buffered_tick
+            # The last tick actually sent: ticks generated while sending are read next.
+            sent_tick = pending[-1][0]
     except WebSocketDisconnect:
         return
     except RuntimeError:

@@ -301,6 +301,8 @@ class WorkOrderService:
             "summary_en": order.summary_en,
             "summary_ms": order.summary_ms,
             "recovery": status,
+            # Made by the demo seed, not by a trial: the phone labels it.
+            "demo": bool(issue is not None and (issue.evidence_json or {}).get("demo_seed")),
         }
 
 

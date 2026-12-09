@@ -93,6 +93,10 @@ class TrialConfig(BaseModel):
     min_confidence: float = 0.60
     max_range_ratio: float = 1.0
     missing_agent_confidence_cap: float = 0.5
+    # Below this many baseline-scored readings, and with no technician
+    # inspection, the evidence is too thin for an automatic decision: the trial
+    # goes to HUMAN_REVIEW whatever the Judge says.
+    min_evidence_readings: int = 24
     temperature: float = 0.1
     max_trials_per_hour: int = 30
     reference_cases_k: int = 3

@@ -301,12 +301,14 @@ export interface IssueSummary {
 export interface Verdict {
   cause: VerdictCause;
   confidence: number;
-  priority: "HIGH" | "MEDIUM" | "LOW";
+  priority: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   reason: string;
   actions: string[];
   /** `[low, high]` days, or null when the judge gave no range. */
   time_left_days: [number, number] | null;
   needs_human_confirmation: boolean;
+  /** Further inspection or information the judge says would settle the case. */
+  missing_evidence?: string[];
 }
 
 /** `POST /api/issues/{id}/trial`: the outcome of one SIDANG MESIN run. */
@@ -409,6 +411,8 @@ export interface WorkOrder {
   summary_en: string | null;
   summary_ms: string | null;
   recovery: unknown;
+  /** Made by the demo seed (DEMO_MODE), not by a trial; shown with a label. */
+  demo?: boolean;
 }
 
 // -- REST: storm -----------------------------------------------------------

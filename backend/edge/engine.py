@@ -110,7 +110,10 @@ class EdgeEngine:
             strike = Strike(**payload)
             self._strikes.append(strike)
             self.storm.feed_strike(strike)
-            return []
+            # Forwarded as an event record (FR-NET-02 allows events): the core's
+            # post-storm triage and strike map read strikes from its own store
+            # (FR-SG-09, FR-STM-03), and nothing else would put them there.
+            return [("strike", strike.model_dump(mode="json"))]
         if kind == "NodeHeartbeat":
             return self._on_heartbeat(NodeHeartbeat(**payload))
         return []

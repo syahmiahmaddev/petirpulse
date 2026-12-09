@@ -166,7 +166,7 @@ export default function Autopilot() {
   };
 
   return (
-    <section className="panel relative overflow-hidden p-5">
+    <section id="autopilot" className="panel relative scroll-mt-6 overflow-hidden p-5">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-volt/20 blur-3xl"

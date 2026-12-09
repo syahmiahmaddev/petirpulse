@@ -58,6 +58,9 @@ def judge_payload(**overrides: Any) -> dict[str, Any]:
     return verdict
 
 
+READINGS = 24
+
+
 @pytest.fixture()
 def session() -> Generator[Session, None, None]:
     engine = create_engine("sqlite://", future=True)
@@ -97,8 +100,9 @@ def issue(session: Session) -> Issue:
             trust_reasons=["single channel gap"],
         )
     )
-    for index in range(3):
-        ts = NOW - timedelta(hours=3 - index)
+    # One day of hourly readings: enough evidence for an automatic decision.
+    for index in range(READINGS):
+        ts = NOW - timedelta(hours=READINGS - index)
         session.add(
             ReadingSummaryModel(
                 asset_id="CH-1",
@@ -522,3 +526,25 @@ def test_additive_schema_update_adds_missing_timings_column(tmp_path: Path) -> N
 
     columns = {column["name"] for column in inspect(engine).get_columns("trials")}
     assert "timings_json" in columns
+
+
+@pytest.mark.asyncio
+async def test_thin_evidence_goes_to_human_review_without_a_work_order(
+    session: Session, issue: Issue, app_config: AppConfig
+) -> None:
+    # More readings required than the fixture holds, and no inspection: too thin.
+    app_config.trial.min_evidence_readings = READINGS + 1
+    result = await run_trial(
+        session,
+        issue,
+        provider(JUDGE=[judge_payload()]),
+        app_config,
+        now=NOW,
+        rate_limiter=fresh_limiter(app_config),
+    )
+    assert result.disposition is Disposition.HUMAN_REVIEW
+    assert result.review_flag is True
+    assert result.work_order_id is None
+    coverage = latest_trial(session, issue).packet_json["items"][-1]
+    assert coverage["section"] == "coverage"
+    assert coverage["data"]["sufficient"] is False

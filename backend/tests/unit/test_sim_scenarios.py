@@ -152,3 +152,18 @@ def test_scenario_dir_contains_only_files() -> None:
         if path.is_file() and path.suffix in allowed:
             continue
         raise AssertionError(f"unexpected entry in scenarios/: {path.name}")
+
+
+def test_lightning_surges_come_with_their_strike(engine) -> None:
+    """AT-05: a scenario's lightning surge needs a nearby strike just before it,
+    or the edge cannot correlate it and adds no dose. Motor starts get none."""
+    engine.start_scenario("storm_multi_surge")
+    strikes = [s for tick in engine._extra_strikes_by_tick.values() for s in tick]
+    assert len(strikes) == len(engine.extra_surges)
+    for surge in engine.extra_surges:
+        match = [s for s in strikes if 0 < (surge.ts - s.ts).total_seconds() <= 5]
+        assert match and match[0].distance_km <= 5
+
+    engine.reset()
+    engine.start_scenario("startup_during_storm")
+    assert not any(engine._extra_strikes_by_tick.values())
