@@ -12,8 +12,32 @@
  * On the server (SSR) there is no page URL, so the env value is used as is.
  */
 
-const ENV_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const ENV_WS = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
+function sanitizeOrigin(raw: string, ws: boolean): string {
+  const cleaned = raw
+    .trim()
+    // Recover from accidental double-scheme pastes like "wss://https//host" or "https://https://host"
+    .replace(/^(wss?|https?):\/\/(https?:?\/\/)/i, "$1://")
+    .replace(/^(wss?|https?):\/\/(wss?:?\/\/)/i, "$1://");
+  try {
+    const parsed = new URL(cleaned);
+    const protocol = ws
+      ? parsed.protocol === "https:" || parsed.protocol === "wss:"
+        ? "wss:"
+        : "ws:"
+      : parsed.protocol === "wss:"
+        ? "https:"
+        : parsed.protocol === "ws:"
+          ? "http:"
+          : parsed.protocol;
+    // Always keep only scheme + host (never trailing slashes or /ws/* path suffixes).
+    return `${protocol}//${parsed.host}`;
+  } catch {
+    return ws ? "ws://localhost:8000" : "http://localhost:8000";
+  }
+}
+
+const ENV_API = sanitizeOrigin(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000", false);
+const ENV_WS = sanitizeOrigin(process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000", true);
 
 function isLocal(url: string): boolean {
   try {
@@ -49,6 +73,8 @@ export function apiUrl(): string {
 
 export function wsUrl(): string {
   if (!isLocal(ENV_WS)) return ENV_WS;
+  // If API URL points at a remote backend, derive WebSocket URL from it automatically.
+  if (!isLocal(ENV_API)) return sanitizeOrigin(ENV_API, true);
   const origin = derivedOrigin();
   if (!origin) return ENV_WS;
   const scheme = origin.protocol === "https:" ? "wss:" : "ws:";
