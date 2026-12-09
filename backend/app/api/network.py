@@ -1,4 +1,4 @@
-"""Link status and byte counters (FR-NET-01..03, FR-NET-08)."""
+"""Link status, lane counters, and connectivity tickets (FR-NET-01..08)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.config import AppConfig, load_config
 from backend.app.db import get_session
-from backend.app.models import ByteCounterModel, LinkStatusModel
+from backend.app.models import ByteCounterModel, LinkStatusModel, Ticket
 
 router = APIRouter(prefix="/api/link-status", tags=["network"])
 
@@ -31,16 +31,55 @@ def _iso(value: datetime | None) -> str | None:
 
 @router.get("")
 def link_status(session: SessionDep, cfg: ConfigDep) -> dict[str, Any]:
-    """Latest link health per node plus the edge byte counters (EIR-04)."""
+    """Latest link health per node, per-lane byte counters, and connectivity tickets (EIR-04)."""
     nodes: dict[str, LinkStatusModel] = {}
     for row in session.scalars(select(LinkStatusModel).order_by(LinkStatusModel.id.asc())):
         nodes[row.node_id] = row  # later rows overwrite earlier ones
+
     latest: ByteCounterModel | None = session.scalars(
         select(ByteCounterModel).order_by(desc(ByteCounterModel.id)).limit(1)
     ).first()
+
+    # Track latest byte counters per traffic lane (MACHINE vs TENANT, FR-NET-04/08).
+    latest_by_lane: dict[str, ByteCounterModel] = {}
+    for counter in session.scalars(select(ByteCounterModel).order_by(ByteCounterModel.id.asc())):
+        latest_by_lane[counter.lane] = counter
+
+    def _lane_summary(lane_name: str) -> dict[str, Any]:
+        row = latest_by_lane.get(lane_name)
+        raw = int(row.raw_bytes) if row else 0
+        summary = int(row.summary_bytes) if row else 0
+        red = max(0.0, 100.0 * (1.0 - summary / raw)) if raw > 0 else None
+        return {
+            "lane": lane_name,
+            "raw_bytes": raw,
+            "summary_bytes": summary,
+            "reduction_pct": red,
+            "ts": _iso(row.ts) if row else None,
+            "simulated": True,
+        }
+
     reduction = None
     if latest is not None and latest.raw_bytes > 0:
         reduction = max(0.0, 100.0 * (1.0 - latest.summary_bytes / latest.raw_bytes))
+
+    connectivity_tickets = [
+        {
+            "id": t.id,
+            "asset_id": t.asset_id,
+            "kind": t.kind,
+            "reason": t.reason,
+            "status": t.status,
+            "created_at": _iso(t.created_at),
+        }
+        for t in session.scalars(
+            select(Ticket)
+            .where(Ticket.kind == "CONNECTIVITY")
+            .order_by(desc(Ticket.id))
+            .limit(20)
+        )
+    ]
+
     return {
         "nodes": [
             {
@@ -64,6 +103,11 @@ def link_status(session: SessionDep, cfg: ConfigDep) -> dict[str, Any]:
             "raw_counter_source": "simulator",
             "simulated": True,
         },
+        "lanes": {
+            "MACHINE": _lane_summary("MACHINE"),
+            "TENANT": _lane_summary("TENANT"),
+        },
+        "connectivity_tickets": connectivity_tickets,
         "configured_nodes": list(cfg.network.nodes),
     }
 

@@ -31,11 +31,13 @@ from shared.schemas.messages_v1 import (
     Strike,
     SurgeEventRecord,
 )
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.config import AppConfig
 from backend.app.errors import ApiError
 from backend.app.events import HUB, ISSUES, NETWORK, STREAM, EventHub
+from backend.app.models import Ticket, utcnow
 from backend.app.repositories import ops
 from backend.app.services.issues import ingest_candidate
 from backend.app.services.issues import summary as issue_summary
@@ -134,8 +136,51 @@ class IngestService:
 
     def _on_link_status(self, message: LinkStatus) -> dict[str, Any]:
         ops.insert_link(self.session, message)
+        # AT-04 / FR-NET-06: whole-node link-down opens a CONNECTIVITY ticket, never a machine issue.
+        asset_id = self._node_to_asset_id(message.node_id)
+        ticket_id: int | None = None
+        if asset_id is not None:
+            open_ticket = self.session.scalars(
+                select(Ticket)
+                .where(
+                    Ticket.asset_id == asset_id,
+                    Ticket.kind == "CONNECTIVITY",
+                    Ticket.status == "OPEN",
+                )
+                .limit(1)
+            ).first()
+            if message.state == "DOWN":
+                if open_ticket is None:
+                    ticket = Ticket(
+                        asset_id=asset_id,
+                        sensor_id=None,
+                        kind="CONNECTIVITY",
+                        reason=f"Node {message.node_id} link DOWN: Connection lost, not a machine fault",
+                        status="OPEN",
+                    )
+                    self.session.add(ticket)
+                    self.session.flush()
+                    ticket_id = ticket.id
+                else:
+                    ticket_id = open_ticket.id
+            elif message.state == "UP" and open_ticket is not None:
+                open_ticket.status = "CLOSED"
+                open_ticket.closed_at = utcnow()
         self._queue(NETWORK, "link_status", message.model_dump(mode="json"))
-        return {"stored": True}
+        return {"stored": True, "ticket_id": ticket_id}
+
+    def _node_to_asset_id(self, node_id: str) -> str | None:
+        normalized = node_id.removeprefix("node-").replace("-", "").lower()
+        for asset_id in self.cfg.assets:
+            if asset_id.replace("-", "").lower() == normalized:
+                ops.ensure_asset(self.session, asset_id, self.cfg)
+                return asset_id
+        from backend.app.models import Asset
+
+        for asset_id in self.session.scalars(select(Asset.id)):
+            if asset_id.replace("-", "").lower() == normalized:
+                return asset_id
+        return None
 
     def _on_byte_counter(self, message: ByteCounter) -> dict[str, Any]:
         ops.insert_bytes(self.session, message)
