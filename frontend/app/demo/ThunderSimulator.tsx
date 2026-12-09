@@ -19,16 +19,18 @@ import { useRef, useState } from "react";
 import StormMap from "@/components/StormMap";
 import {
   getAssets,
+  getIssues,
+  getSimState,
   getStormRecommendations,
   getStormTriage,
   getSurgeHistory,
   postSimClock,
   postSimScenario,
+  postTrial,
 } from "@/lib/api";
-import { t } from "@/lib/i18n";
-import type { AssetSummary, StormTriageEntry, SurgeHistoryResponse } from "@/lib/types";
+import { t, tKey } from "@/lib/i18n";
+import type { AssetSummary, IssueSummary, StormTriageEntry, SurgeHistoryResponse, TrialStartResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { STORM_SCENARIO } from "./DemoControls";
 
 /** Minutes before the storm at which the clock stops to show the precautions. */
 const PAUSE_BEFORE_MIN = 20;
@@ -36,6 +38,15 @@ const PAUSE_BEFORE_MIN = 20;
 const AFTER_STORM_MIN = 150;
 const POLL_MS = 1500;
 const WAIT_MS = 90_000;
+/** A storm that damages CH-1 and PU-1; the damage shows days later. */
+const SCENARIO = "storm_damage";
+/** Days run after the storm so the damage can build up and be detected. */
+const DAMAGE_DAYS = 7;
+/** Days the whole run needs: storm lead, storm, damage period, margin. */
+const DAYS_NEEDED = 1 + DAMAGE_DAYS + 1;
+const ISSUE_WAIT_MS = 180_000;
+/** Reads, one poll apart, to wait for the edge to finish an earlier fast-forward. */
+const SETTLE_TRIES = 40;
 
 type StepState = "waiting" | "running" | "done";
 
@@ -53,6 +64,9 @@ interface Outcome {
   dose: { asset: AssetSummary; before: number; after: number }[];
   spd: { asset: AssetSummary; before: number | null; after: number | null; protects: string[] }[];
   triage: StormTriageEntry[];
+  issues: IssueSummary[];
+  trial: (TrialStartResult & { asset_id: string }) | null;
+  trialError: string | null;
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -62,7 +76,7 @@ async function snapshot(): Promise<Snapshot> {
   return { assets: assets.assets, surges };
 }
 
-const STEPS = ["forecast", "strikes", "surges", "dose", "spd", "triage"] as const;
+const STEPS = ["forecast", "strikes", "surges", "dose", "spd", "triage", "damage"] as const;
 
 export default function ThunderSimulator() {
   const [running, setRunning] = useState(false);
@@ -83,11 +97,33 @@ export default function ThunderSimulator() {
     setOutcome({});
     setStep(0);
     try {
-      const before = await snapshot();
+      // 0. The baseline must have learned normal behaviour before the storm,
+      //    and the run needs room before the simulated month ends.
+      await postSimClock({ action: "pause" });
+      const sim = await getSimState();
+      const training = sim.config.training_days ?? 14;
+      if (sim.clock.day + DAYS_NEEDED > sim.clock.of_days) {
+        throw new Error(t("thunder.needReset"));
+      }
+      if (sim.clock.day < training) {
+        await postSimClock({ action: "fast_forward", days: training - sim.clock.day + 0.05 });
+      }
+      // Read "before" once the edge has caught up, so earlier storms are not
+      // counted as this one: wait until two reads a moment apart agree.
+      let before = await snapshot();
+      for (let tries = 0; tries < SETTLE_TRIES; tries += 1) {
+        await wait(POLL_MS);
+        const again = await snapshot();
+        const same =
+          JSON.stringify(again.surges.counts) === JSON.stringify(before.surges.counts) &&
+          again.assets.every((asset, i) => asset.dose === before.assets[i]?.dose);
+        before = again;
+        if (same) break;
+      }
+      const issuesBefore = new Set((await getIssues()).issues.map((issue) => issue.id));
 
       // 1. Forecast: start the storm, stop the clock shortly before it arrives.
-      await postSimClock({ action: "pause" });
-      await postSimScenario({ name: STORM_SCENARIO, restart_clock: false });
+      await postSimScenario({ name: SCENARIO, restart_clock: false });
       const first = await getStormRecommendations();
       const until = first.forecast?.minutes_until ?? null;
       const stormEnd = first.forecast?.next_storm_end ? Date.parse(first.forecast.next_storm_end) : null;
@@ -164,6 +200,33 @@ export default function ThunderSimulator() {
       // 6. After the storm: who to inspect first.
       setStep(5);
       setOutcome((prev) => ({ ...prev, triage: triage.assets }));
+      await wait(1400);
+
+      // 7. Days later the damage shows: the edge raises issues, SIDANG MESIN tries one.
+      setStep(6);
+      await postSimClock({ action: "fast_forward", days: DAMAGE_DAYS });
+      const waitStart = Date.now();
+      let fresh: IssueSummary[] = [];
+      while (Date.now() - waitStart < ISSUE_WAIT_MS) {
+        fresh = (await getIssues()).issues.filter((issue) => !issuesBefore.has(issue.id));
+        // Give the edge a little longer once the first issue is in, so both show.
+        if (fresh.length >= 2 || (fresh.length === 1 && Date.now() - waitStart > 30_000)) break;
+        await wait(POLL_MS * 2);
+      }
+      setOutcome((prev) => ({ ...prev, issues: fresh }));
+      if (fresh.length > 0) {
+        const target = [...fresh].sort((a, b) => b.score - a.score)[0];
+        try {
+          const trial = await postTrial(target.id);
+          setOutcome((prev) => ({ ...prev, trial: { ...trial, asset_id: target.asset_id }, trialError: null }));
+        } catch (caught) {
+          setOutcome((prev) => ({
+            ...prev,
+            trial: null,
+            trialError: caught instanceof Error ? caught.message : String(caught),
+          }));
+        }
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -247,14 +310,6 @@ export default function ThunderSimulator() {
         </div>
       ) : null}
 
-      {step === STEPS.length - 1 && !running ? (
-        <p className="relative mt-4 text-sm text-slate-300">
-          {t("thunder.next")}{" "}
-          <Link href="#autopilot" className="text-volt underline underline-offset-2">
-            {t("thunder.nextLink")}
-          </Link>
-        </p>
-      ) : null}
     </section>
   );
 }
@@ -362,6 +417,45 @@ function StepBody({
             </li>
           ))}
         </ul>
+      );
+    case "damage":
+      if (!outcome.issues) return null;
+      return outcome.issues.length === 0 ? (
+        <p className={body}>{t("thunder.noDamage")}</p>
+      ) : (
+        <div className="mt-3 space-y-3 text-sm">
+          <ul className="space-y-1">
+            {outcome.issues.map((issue) => (
+              <li key={issue.id} className="flex justify-between gap-2">
+                <Link href={`/assets/${encodeURIComponent(issue.asset_id)}`} className="text-slate-100 hover:text-white">
+                  <span className="font-mono">{issue.asset_id}</span> {t("thunder.issueKind", { kind: tKey(`kind.${issue.kind}`) })}
+                </Link>
+                <span className="text-xs tabular-nums text-slate-400">
+                  {t("thunder.issueScore", { score: issue.score.toFixed(2) })}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {outcome.trial ? (
+            <div className="rounded-lg border border-volt/30 bg-volt/10 p-3">
+              <p className="text-slate-100">
+                {t("thunder.trialDone", {
+                  asset: outcome.trial.asset_id,
+                  cause: outcome.trial.verdict ? tKey(`cause.${outcome.trial.verdict.cause}`) : "—",
+                  disposition: tKey(`court.disposition.${outcome.trial.disposition}`),
+                })}
+              </p>
+              <Link
+                href={`/trials/${outcome.trial.trial_id}`}
+                className="mt-2 inline-flex rounded-lg bg-volt px-3 py-1.5 text-xs font-semibold text-[#05070d]"
+              >
+                {t("thunder.openTrial")}
+              </Link>
+            </div>
+          ) : outcome.trialError ? (
+            <p className="text-amber-200">{outcome.trialError}</p>
+          ) : null}
+        </div>
       );
     case "triage":
       if (!outcome.triage) return null;

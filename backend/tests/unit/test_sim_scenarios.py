@@ -18,6 +18,7 @@ EXPECTED_SCENARIOS = {
     "sensor_flatline",
     "link_down",
     "storm_multi_surge",
+    "storm_damage",
     "drift_after_storm",
     "wide_time_left",
     "low_confidence",
