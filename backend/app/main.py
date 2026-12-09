@@ -61,6 +61,7 @@ def create_app() -> FastAPI:
     )
     register_exception_handlers(application)
 
+
     @application.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "service": "core"}
