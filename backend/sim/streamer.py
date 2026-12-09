@@ -51,6 +51,11 @@ def _tick_key(index: int) -> str:
     return f"tick:{index}"
 
 
+# Upper bound on frames per tick (readings, heartbeats, strikes, surges for every
+# asset and node), used only to size the backlog.
+MESSAGES_PER_TICK_BOUND = 64
+
+
 class SimEngine:
     """Holds the generator, the clock, the active scenario, the faults and the link state."""
 
@@ -60,7 +65,7 @@ class SimEngine:
         *,
         app_config: Any | None = None,
         start_ts: datetime | None = None,
-        backlog: int = 4096,
+        backlog: int | None = None,
         ground_truth_recorder: Any | None = None,
     ) -> None:
         self.config = config
@@ -72,6 +77,12 @@ class SimEngine:
         )
         # Flat message backlog per tick: a reader replays it message by message so a
         # client that falls behind (or a paused/stepped demo) never starves one tick.
+        # By default it holds the whole simulated window: a fast-forward generates
+        # every tick it skips at once, and a bound smaller than that silently
+        # dropped the edge's training data (14 days is ~5k messages). The window
+        # is small (30 days x 24 ticks x a dozen frames), so memory is no issue.
+        if backlog is None:
+            backlog = max(4096, self.generator.n * MESSAGES_PER_TICK_BOUND)
         self._backlog: deque[tuple[int, dict[str, Any]]] = deque(maxlen=backlog)
         self._last_tick: int = -1
         self._record_ground_truth = ground_truth_recorder
@@ -439,9 +450,15 @@ class SimEngine:
         for message in messages:
             if message["kind"] == "NodeHeartbeat":
                 continue
-            self.raw_bytes += len(json.dumps(message["payload"], separators=(",", ":")))
+            size = len(json.dumps(message["payload"], separators=(",", ":")))
             if message["kind"] == "RawReading":
-                self.raw_samples += 1
+                # One generated reading stands for every raw sample a meter
+                # would have streamed in the interval (raw_sample_period_s).
+                samples = self.config.raw_samples_per_reading
+                self.raw_bytes += size * samples
+                self.raw_samples += samples
+            else:
+                self.raw_bytes += size
         self.messages_sent += len(messages)
 
     # -- scheduler -----------------------------------------------------------

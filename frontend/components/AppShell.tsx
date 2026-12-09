@@ -18,7 +18,7 @@ import type { Channel, ConnectionStatus } from "@/lib/useLiveEvents";
 
 export interface AppShellProps {
   assets?: string[];
-  channels?: Record<Channel, ConnectionStatus>;
+  channels?: Partial<Record<Channel, ConnectionStatus>>;
   children: React.ReactNode;
   className?: string;
 }

@@ -20,6 +20,11 @@ class SimulationConfig(BaseModel):
     days: int = 30
     interval_minutes: int = 60
     default_speed_hours_per_second: float = 1.0
+    # How often a meter would be read if every raw sample went upstream. The
+    # simulator generates one reading per interval; the raw-byte counter counts
+    # interval_minutes * 60 / raw_sample_period_s samples for it, which is what
+    # the edge's one summary per interval replaces.
+    raw_sample_period_s: float = 10.0
 
 
 class AssetConfig(BaseModel):

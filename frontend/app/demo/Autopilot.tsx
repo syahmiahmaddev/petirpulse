@@ -32,7 +32,9 @@ const SCENARIO = "drift_after_storm";
 const FOCUS_ASSET = "CH-1";
 const READ_MS = 2600;
 const POLL_MS = 2000;
-const ISSUE_TIMEOUT_MS = 90_000;
+// The edge processes a fast-forward's backlog at its own pace (a few minutes
+// for three weeks of readings on a laptop), so the wait is generous.
+const ISSUE_TIMEOUT_MS = 360_000;
 // Days of wear after the storm; `scripts/evaluate_detection.py --wear-days`
 // reproduces a run of this length offline.
 const WEAR_DAYS = 7;
@@ -107,8 +109,9 @@ export default function Autopilot() {
 
       // 4. Wait for the edge to raise the issue on the focus asset.
       await show(3);
+      const waitingSince = Date.now();
       setNote(t("auto.waiting"));
-      const deadline = Date.now() + ISSUE_TIMEOUT_MS;
+      const deadline = waitingSince + ISSUE_TIMEOUT_MS;
       let issue: IssueSummary | undefined;
       while (!issue) {
         if (stop.current) throw new Stopped();
@@ -118,6 +121,7 @@ export default function Autopilot() {
         issue = issues.find((row) => !before.has(row.id)) ?? issues[0];
         if (!issue) {
           if (Date.now() > deadline) throw new Error(`no issue on ${FOCUS_ASSET} yet`);
+          setNote(`${t("auto.waiting")} ${Math.round((Date.now() - waitingSince) / 1000)} s`);
           await wait(POLL_MS);
         }
       }

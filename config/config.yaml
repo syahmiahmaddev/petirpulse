@@ -3,6 +3,10 @@ simulation:
   days: 30
   interval_minutes: 60
   default_speed_hours_per_second: 1
+  # ASSUMPTION: a building power meter polled every 10 s (Modbus). Only the
+  # raw-byte counter uses it: it is what streaming every sample would cost,
+  # against the edge's one summary per interval (5G panel, FR-NET-02).
+  raw_sample_period_s: 10
 
 assets:
   CH-1: {type: chiller, rated_kw: 350, criticality: 0.9, age_years: 12, spd: SPD-1, exposure_weight: 1.0}   # proposed
