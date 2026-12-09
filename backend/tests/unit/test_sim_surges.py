@@ -52,9 +52,7 @@ def test_strikes_carry_time_position_strength_distance(generator) -> None:
 
 def test_storm_windows_bound_most_strikes(generator) -> None:
     """FR-SIM-03: lightning arrives inside a storm window."""
-    inside = sum(
-        1 for s in generator.strikes if any(a <= s.ts <= b for a, b in generator.storms)
-    )
+    inside = sum(1 for s in generator.strikes if any(a <= s.ts <= b for a, b in generator.storms))
     assert generator.strikes
     assert inside >= len(generator.strikes) * 0.9
 
@@ -67,11 +65,7 @@ def test_tick_emits_strike_and_surge_together(engine) -> None:
     kinds = [m["kind"] for m in messages]
     assert "Strike" in kinds
     surges = [m["payload"] for m in messages if m["kind"] == "RawSurgeEvent"]
-    correlated = [
-        s
-        for s in surges
-        if s["start_cmd"] is False and s["ts"] >= strike.ts.isoformat()
-    ]
+    correlated = [s for s in surges if s["start_cmd"] is False and s["ts"] >= strike.ts.isoformat()]
     assert correlated, "the strike produced no surge in the same tick"
     assert strike.distance_km <= engine.config.surge["correlation_radius_km"]
 

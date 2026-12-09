@@ -36,7 +36,12 @@ def test_each_asset_streams_on_its_own_node(engine) -> None:
         for m in engine.generate_tick(10)
         if m["kind"] == "RawReading"
     }
-    assert readings == {"CH-1": "node-ch1", "PU-1": "node-pu1", "PU-2": "node-pu2", "SB-1": "node-sb1"}
+    assert readings == {
+        "CH-1": "node-ch1",
+        "PU-1": "node-pu1",
+        "PU-2": "node-pu2",
+        "SB-1": "node-sb1",
+    }
 
 
 def test_context_has_daily_cycle_and_inputs(engine, generator) -> None:
@@ -71,8 +76,10 @@ def test_current_consistent_with_power_through_power_factor(engine) -> None:
     """FR-SIM-01: I = P / (sqrt(3) * U * pf) within the SensorDoctor tolerance."""
     payloads = [m["payload"] for m in engine.generate_tick(30) if m["kind"] == "RawReading"]
     for payload in payloads:
-        expected = payload["power_kw"] * 1000 / (
-            math.sqrt(3) * payload["voltage_v"] * engine.config.power_factor
+        expected = (
+            payload["power_kw"]
+            * 1000
+            / (math.sqrt(3) * payload["voltage_v"] * engine.config.power_factor)
         )
         assert payload["current_a"] == pytest.approx(expected, rel=0.01)
         assert 360 <= payload["voltage_v"] <= 440

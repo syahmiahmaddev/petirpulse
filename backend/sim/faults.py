@@ -90,7 +90,9 @@ class FaultWindow:
         return float(np.clip(self.elapsed_hours(ts) / max(self.duration_hours, 1e-6), 0.0, 1.0))
 
 
-def effect_on_base_series(window: FaultWindow, values: np.ndarray, timestamps: list[datetime]) -> np.ndarray:
+def effect_on_base_series(
+    window: FaultWindow, values: np.ndarray, timestamps: list[datetime]
+) -> np.ndarray:
     """Apply one graded fault window to its own base signal; returns a copy.
 
     Callers pass only the array named by ``window.signal``, so a fault can never
@@ -98,14 +100,19 @@ def effect_on_base_series(window: FaultWindow, values: np.ndarray, timestamps: l
     """
     if window.kind not in GRADED_KINDS:
         return values.copy()
-    active = np.fromiter((window.active(ts) for ts in timestamps), dtype=bool, count=len(timestamps))
+    active = np.fromiter(
+        (window.active(ts) for ts in timestamps), dtype=bool, count=len(timestamps)
+    )
     if not active.any():
         return values.copy()
     progress = np.fromiter(
         (window.progress(ts) for ts in timestamps), dtype=float, count=len(timestamps)
     )
     if window.kind == "chiller_fouling":
-        peak = float(window.params.get("peak_excess_pct", FAULT_DEFAULTS["fouling_peak_excess_pct"])) / 100.0
+        peak = (
+            float(window.params.get("peak_excess_pct", FAULT_DEFAULTS["fouling_peak_excess_pct"]))
+            / 100.0
+        )
         return np.where(active, values * (1.0 + peak * progress), values)
     if window.kind == "pump_bearing_wear":
         peak = float(window.params.get("peak_vibration", FAULT_DEFAULTS["bearing_peak_vibration"]))
@@ -119,7 +126,9 @@ def effect_on_base_series(window: FaultWindow, values: np.ndarray, timestamps: l
     return np.where(after_delay, values + peak * progress, values)
 
 
-def apply_to_reading(reading: dict[str, Any], ts: datetime, windows: list[FaultWindow]) -> dict[str, Any]:
+def apply_to_reading(
+    reading: dict[str, Any], ts: datetime, windows: list[FaultWindow]
+) -> dict[str, Any]:
     """Apply per-reading faults (flat line, missing values) to one prepared reading.
 
     ``reading`` is a plain dict of already computed values, so this stays a pure

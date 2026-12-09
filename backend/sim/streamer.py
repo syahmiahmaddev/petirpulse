@@ -284,7 +284,11 @@ class SimEngine:
         }
         if self.generator.assets[asset_id].kind == "chiller":
             # Space temperature follows the outdoor warm wave, not the setpoint.
-            signals["temp_c"] += self._outdoor_at(index, ts) - float(base.temp_c[index]) - SIM_DEFAULTS["indoor_rise_c"]
+            signals["temp_c"] += (
+                self._outdoor_at(index, ts)
+                - float(base.temp_c[index])
+                - SIM_DEFAULTS["indoor_rise_c"]
+            )
             signals["temp_c"] = float(base.temp_c[index]) + (
                 self._outdoor_at(index, ts) - self.generator.outdoor_temp_c[index]
             )
@@ -356,7 +360,9 @@ class SimEngine:
                 state = "DOWN"
             if state == "DEGRADED":
                 signal = float(SIM_DEFAULTS["link_degraded_signal_dbm"]) + float(rng.normal(0, 1.0))
-                latency = float(SIM_DEFAULTS["link_degraded_latency_ms"]) + float(rng.normal(0, 6.0))
+                latency = float(SIM_DEFAULTS["link_degraded_latency_ms"]) + float(
+                    rng.normal(0, 6.0)
+                )
                 loss = float(SIM_DEFAULTS["link_degraded_loss_pct"]) + float(rng.normal(0, 0.8))
             elif state == "DOWN":
                 signal = float(SIM_DEFAULTS["link_down_signal_dbm"]) + float(rng.normal(0, 0.7))
@@ -388,7 +394,9 @@ class SimEngine:
                 }
             )
 
-        surges = list(self._surges_by_tick.get(index, [])) + list(self._extra_surges_by_tick.get(index, []))
+        surges = list(self._surges_by_tick.get(index, [])) + list(
+            self._extra_surges_by_tick.get(index, [])
+        )
         for surge in sorted(surges, key=lambda s: s.ts):
             if self._node_down(self.generator.assets[surge.asset_id].node_id, ts):
                 continue

@@ -124,7 +124,9 @@ def test_sensor_flatline_holds_one_channel(engine) -> None:
             duration_hours=24.0,
         )
     )
-    values = [readings_by_asset(engine.generate_tick(index + k))["CH-1"]["power_kw"] for k in range(6)]
+    values = [
+        readings_by_asset(engine.generate_tick(index + k))["CH-1"]["power_kw"] for k in range(6)
+    ]
     assert len(set(values)) == 1
 
 
@@ -162,7 +164,9 @@ def test_link_down_silences_every_channel_of_one_node(engine) -> None:
     readings = readings_by_asset(messages)
     assert "PU-2" not in readings
     assert {"CH-1", "PU-1", "SB-1"} <= set(readings)
-    heartbeats = {m["payload"]["node_id"]: m["payload"] for m in messages if m["kind"] == "NodeHeartbeat"}
+    heartbeats = {
+        m["payload"]["node_id"]: m["payload"] for m in messages if m["kind"] == "NodeHeartbeat"
+    }
     assert heartbeats["node-pu2"]["state"] == "DOWN"
     assert heartbeats["node-pu2"]["loss_pct"] == 100.0
     assert heartbeats["node-pu2"]["simulated"] is True
@@ -173,7 +177,9 @@ def test_link_down_restores_after_the_window(engine) -> None:
     index = 60
     ts = engine.generator.timestamps[index]
     engine.faults.append(
-        FaultWindow(kind="link_down", asset_id="PU-2", start=ts, duration_hours=2.0, node_id="node-pu2")
+        FaultWindow(
+            kind="link_down", asset_id="PU-2", start=ts, duration_hours=2.0, node_id="node-pu2"
+        )
     )
     assert "PU-2" not in readings_by_asset(engine.generate_tick(index + 1))
     assert "PU-2" in readings_by_asset(engine.generate_tick(index + 9))

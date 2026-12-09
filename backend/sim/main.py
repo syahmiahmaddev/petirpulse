@@ -246,7 +246,9 @@ def start_scenario(body: ScenarioRequest) -> dict[str, Any]:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except KeyError as exc:
-        raise HTTPException(status_code=400, detail=f"scenario references unknown asset {exc}") from exc
+        raise HTTPException(
+            status_code=400, detail=f"scenario references unknown asset {exc}"
+        ) from exc
     if body.restart_clock:
         runtime.engine.clock.reset(start_ts=runtime.engine.generator.start_ts)
     return {
