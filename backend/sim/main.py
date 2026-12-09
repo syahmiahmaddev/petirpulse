@@ -314,6 +314,20 @@ def _envelope(message: dict[str, Any]) -> dict[str, Any]:
     return {"v": 1, "type": message["kind"], "data": message["payload"]}
 
 
+def _next_cursor(engine: SimEngine, sent_tick: int) -> int:
+    """Return the cursor a stream client should read from next.
+
+    A reset clears the backlog and restarts tick indices from zero (FR-SIM-10).
+    A cursor captured before that reset would never match a newer tick again, so
+    the stream would spin forever sending nothing — and because the socket stays
+    open the edge would see no disconnect and never reconnect. During normal
+    playback ``buffered_tick`` only grows, so the guard never fires spuriously.
+    """
+    if engine.buffered_tick < sent_tick:
+        return engine.buffered_tick - 1
+    return sent_tick
+
+
 @app.websocket("/stream")
 async def stream(websocket: WebSocket) -> None:
     """Send RawReading, RawSurgeEvent, Strike and NodeHeartbeat as JSON (TR-ARC-03).
@@ -328,6 +342,7 @@ async def stream(websocket: WebSocket) -> None:
     sent_tick = engine.buffered_tick - 1  # start with the tick that is ready now
     try:
         while True:
+            sent_tick = _next_cursor(engine, sent_tick)
             pending = engine.pending(sent_tick)
             if not pending:
                 await asyncio.sleep(SCHEDULER_RESOLUTION_S)

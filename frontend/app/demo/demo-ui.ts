@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { describeError } from "./demo-text";
-export { API_DOWN, DEMO_OFF, describeError, tt } from "./demo-text";
+export { API_DOWN, DEMO_OFF, RATE_LIMITED, describeError } from "./demo-text";
 
 // Client-only hooks below; plain text helpers live in demo-text.ts so the
 // server page can use them too.

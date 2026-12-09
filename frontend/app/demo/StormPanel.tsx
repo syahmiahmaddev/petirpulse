@@ -22,10 +22,11 @@ import DoseMeter from "@/components/DoseMeter";
 import StormBanner from "@/components/StormBanner";
 import SurgeHistory from "@/components/SurgeHistory";
 import { getStormRecommendations, getStormTriage, getSurgeHistory } from "@/lib/api";
-import { tt, usePolled } from "./demo-ui";
+import { t } from "@/lib/i18n";
+import { usePolled } from "./demo-ui";
 
 /** Matches the simulator's refresh cadence for the panels above. */
-const REFRESH_MS = 2_000;
+const REFRESH_MS = 10_000;
 
 /** The table only shows the recent tail; the API allows up to 500. */
 const HISTORY_LIMIT = 50;
@@ -72,10 +73,10 @@ export function StormPanel() {
 
       <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-200">{tt("triage.title")}</h3>
+          <h3 className="text-sm font-semibold text-slate-200">{t("triage.title")}</h3>
           {triage.data?.window ? (
             <p className="text-xs tabular-nums text-slate-500">
-              {tt("storm.window", {
+              {t("storm.window", {
                 start: triage.data.window.start.replace("T", " ").slice(0, 19),
                 end: triage.data.window.end.replace("T", " ").slice(0, 19),
               })}
@@ -90,7 +91,7 @@ export function StormPanel() {
         ) : null}
 
         {assets.length === 0 ? (
-          <p className="text-sm text-slate-400">{tt("triage.empty")}</p>
+          <p className="text-sm text-slate-400">{t("triage.empty")}</p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {assets.map((entry) => (

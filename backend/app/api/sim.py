@@ -78,14 +78,21 @@ def enforce_demo_mode(cfg: ConfigDep) -> AppConfig:
 
 
 def enforce_rate_limit(request: Request) -> None:
-    """TR-SEC-04: at most 30 requests per rolling minute per caller."""
+    """TR-SEC-04: the configured request limit per rolling window, per caller.
+
+    The limit and the window come from ``api.*`` in config (TR-ARC-06); the
+    constants above are the defaults those settings replace.
+    """
+    cfg = load_config()
+    limit = cfg.api.rate_limit_requests_per_minute
+    window_s = cfg.api.rate_limit_window_s
     key = _client_key(request)
     now = time.monotonic()
     window = _hits.setdefault(key, deque())
-    while window and now - window[0] > RATE_LIMIT_WINDOW_S:
+    while window and now - window[0] > window_s:
         window.popleft()
-    if len(window) >= RATE_LIMIT_REQUESTS:
-        retry_after = max(1, int(RATE_LIMIT_WINDOW_S - (now - window[0])))
+    if len(window) >= limit:
+        retry_after = max(1, int(window_s - (now - window[0])))
         raise HTTPException(
             status_code=429,
             detail="simulator control rate limit exceeded",
@@ -103,9 +110,7 @@ router = APIRouter(
 )
 
 
-def _proxied(
-    path: str, method: str, body: dict[str, Any] | None, client: httpx.Client
-) -> Response:
+def _proxied(path: str, method: str, body: dict[str, Any] | None, client: httpx.Client) -> Response:
     """Forward one call and mirror the simulator's status code and JSON body.
 
     The client is a parameter so tests can override the ``sim_client``

@@ -67,8 +67,7 @@ def _lightning_signature(event: RawSurgeEvent, cfg: AppConfig) -> bool:
     """FR-SG-02: high peak with a fast rise, i.e. an impulsive surge."""
     surge = cfg.surge
     return (
-        event.peak_v >= surge.lightning_min_peak_v
-        and event.rise_us <= surge.lightning_max_rise_us
+        event.peak_v >= surge.lightning_min_peak_v and event.rise_us <= surge.lightning_max_rise_us
     )
 
 
@@ -130,8 +129,10 @@ def classify_surge(
                 cls=LIGHTNING_SURGE,
                 matched_strike_id=strike.strike_id,
                 reasons=[
-                    (f"strike {strike.strike_id} {gap_s:.2f}s away"
-                    f" within {surge.correlation_window_s}s"),
+                    (
+                        f"strike {strike.strike_id} {gap_s:.2f}s away"
+                        f" within {surge.correlation_window_s}s"
+                    ),
                     f"distance_km {strike.distance_km:.2f} <= {surge.correlation_radius_km}",
                     f"peak_v {event.peak_v:.1f} >= {surge.lightning_min_peak_v:.1f}",
                     f"rise_us {event.rise_us:.2f} <= {surge.lightning_max_rise_us}",
@@ -159,8 +160,7 @@ def _miss_reasons(
     nearest = min(recent_strikes, key=lambda s: _seconds_between(event.ts, s.ts))
     gap_s = _seconds_between(event.ts, nearest.ts)
     reasons = [
-        (f"no strike within {surge.correlation_window_s}s"
-        f" and {surge.correlation_radius_km}km")
+        (f"no strike within {surge.correlation_window_s}s and {surge.correlation_radius_km}km")
     ]
     reasons.append(f"nearest strike {nearest.strike_id}: {gap_s:.2f}s, {nearest.distance_km:.2f}km")
     if nearest.distance_km > surge.correlation_radius_km:

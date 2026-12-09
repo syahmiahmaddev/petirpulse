@@ -111,9 +111,11 @@ export default function ComponentPreviewPage() {
           SpdLifeBar
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
-          <SpdLifeBar spdId="SPD-1" consumedPct={42} />
-          <SpdLifeBar spdId="SPD-2" consumedPct={74} />
-          <SpdLifeBar spdId="SPD-3" consumedPct={91} />
+          {/* Thresholds are required props (D-004): they come from config via the
+              API, so a preview must state them rather than rely on a default. */}
+          <SpdLifeBar spdId="SPD-1" consumedPct={42} warningPct={70} criticalPct={85} />
+          <SpdLifeBar spdId="SPD-2" consumedPct={74} warningPct={70} criticalPct={85} />
+          <SpdLifeBar spdId="SPD-3" consumedPct={91} warningPct={70} criticalPct={85} />
         </div>
       </section>
 

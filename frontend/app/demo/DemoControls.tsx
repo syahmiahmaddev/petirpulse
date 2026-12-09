@@ -1,15 +1,24 @@
 "use client";
 
 /**
- * Clock, scenario and link controls for the /demo panel (FR-UI-06, FR-SIM-08).
+ * Clock, scenario, fault and link controls for the /demo panel (FR-UI-06, FR-SIM-08).
  *
- * Each button owns its own `useAction`, so a failing "Drop link" leaves the
- * clock buttons usable and the panel does not become one dead grid after a
- * single 403. Results are reported per button, under the row that produced it.
+ * Each button owns its own `useAction`, so a failing "Drop link" leaves the clock
+ * buttons usable and the panel does not become one dead grid after a single 403.
+ * Results are reported per button, under the row that produced it.
+ *
+ * Polling is deliberately slow. The simulator-control endpoints are rate limited
+ * to 30 requests a minute per caller (TR-SEC-04) and *every* route under
+ * `/api/sim/*` shares that budget — including the read-only `GET /state`. An
+ * earlier revision polled every 2 s, which is exactly 30 requests a minute and
+ * therefore consumed the whole budget on its own, so the first button press of a
+ * demo would fail with 429. The panel now polls every 10 s and leaves the budget
+ * to the actions.
  */
 
 import { useState } from "react";
 
+import { ProvenanceTag } from "@/components/StatusBadge";
 import {
   getSimState,
   postSimClock,
@@ -17,29 +26,45 @@ import {
   postSimReset,
   postSimScenario,
 } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import type { LinkState } from "@/lib/types";
-import { tt, useAction, usePolled } from "./demo-ui";
+import { useAction, usePolled } from "./demo-ui";
 import type { Action } from "./demo-ui";
 
-/** Every scenario YAML the simulator ships, in the order the demo script uses them. */
+/**
+ * Every scenario YAML the simulator ships, in the order the demo script uses them.
+ *
+ * `faults` lists the fault kinds each scenario injects, read from the YAML. The
+ * simulator has no free-form fault endpoint: TDD §7.1 documents
+ * `POST /api/sim/scenario` as "start a scenario **or inject a fault**", so
+ * injecting a fault means starting the scenario that carries it. The fault
+ * control below therefore offers those scenarios and says which fault each one
+ * injects, rather than pretending to inject an arbitrary fault.
+ */
 export const SCENARIOS = [
-  "hot_afternoon",
-  "startup_during_storm",
-  "sensor_flatline",
-  "link_down",
-  "storm_multi_surge",
-  "drift_after_storm",
-  "wide_time_left",
-  "low_confidence",
-  "untrusted_during_anomaly",
-  "mark_fixed",
-  "llm_unavailable",
+  { name: "hot_afternoon", faults: [] },
+  { name: "startup_during_storm", faults: [] },
+  { name: "sensor_flatline", faults: ["sensor_flatline"] },
+  { name: "link_down", faults: ["link_down"] },
+  { name: "storm_multi_surge", faults: [] },
+  { name: "drift_after_storm", faults: ["chiller_fouling", "drive_degradation"] },
+  { name: "wide_time_left", faults: ["pump_bearing_wear"] },
+  { name: "low_confidence", faults: ["sensor_flatline", "chiller_fouling"] },
+  { name: "untrusted_during_anomaly", faults: ["pump_bearing_wear", "sensor_missing"] },
+  { name: "mark_fixed", faults: ["chiller_fouling"] },
+  { name: "llm_unavailable", faults: ["chiller_fouling"] },
 ] as const;
 
 export const STORM_SCENARIO = "storm_multi_surge";
 
+/** Scenarios that actually inject a fault, for the inject-fault control. */
+export const FAULT_SCENARIOS = SCENARIOS.filter((scenario) => scenario.faults.length > 0);
+
 /** Nodes the simulator maps onto real assets; the dropdown only offers these. */
 export const NODES = ["node-ch1", "node-pu1", "node-pu2", "node-sb1"] as const;
+
+/** Slow enough to leave the 30 req/min budget to the buttons (TR-SEC-04). */
+const POLL_MS = 10_000;
 
 const BUTTON =
   "rounded-lg border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
@@ -47,21 +72,31 @@ const BUTTON_IDLE = "border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate
 const BUTTON_PRIMARY = "border-amber-500/60 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25";
 
 function fmtTime(value: string | undefined): string {
-  if (value === undefined || value === "") return "—";
+  if (value === undefined || value === "") return t("common.dash");
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+  return `${parsed.toISOString().replace("T", " ").slice(0, 19)} UTC`;
 }
 
 /** A button's own outcome, rendered directly beneath it. */
 function ActionNote({ action, okText }: { action: Action; okText: string }) {
   const { state } = action;
-  if (state.phase === "pending") return <p className="text-xs text-slate-400">Working…</p>;
-  if (state.phase === "ok") return <p className="text-xs text-emerald-300">✓ {okText}</p>;
+  if (state.phase === "pending") {
+    return <p className="text-xs text-slate-400">{t("demo.working")}</p>;
+  }
+  if (state.phase === "ok") {
+    return (
+      <p className="text-xs text-emerald-300">
+        <span aria-hidden="true">✓ </span>
+        {okText}
+      </p>
+    );
+  }
   if (state.phase === "error") {
     return (
       <p className="text-xs text-rose-300" role="alert">
-        ▲ {state.message}
+        <span aria-hidden="true">▲ </span>
+        {state.message}
       </p>
     );
   }
@@ -69,7 +104,7 @@ function ActionNote({ action, okText }: { action: Action; okText: string }) {
 }
 
 export function ClockPanel() {
-  const polled = usePolled(getSimState, 2_000);
+  const polled = usePolled(getSimState, POLL_MS);
   const play = useAction();
   const pause = useAction();
   const forward = useAction();
@@ -80,44 +115,72 @@ export function ClockPanel() {
   return (
     <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          {tt("label.simulated")} clock
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+            {t("demo.clock")}
+          </h2>
+          <ProvenanceTag kind="simulated" />
+        </div>
         {clock ? (
           <p className="text-xs tabular-nums text-slate-500">
-            day {clock.day} of {clock.of_days} · {clock.progress_pct.toFixed(1)}%
+            {t("demo.clock.day", {
+              day: clock.day.toFixed(1),
+              of: clock.of_days,
+            })}{" "}
+            · {clock.progress_pct.toFixed(1)}%
           </p>
         ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">Now</p>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">
+            {t("demo.clock.now")}
+          </p>
           <p className="tabular-nums text-slate-100">{fmtTime(clock?.now)}</p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">Speed</p>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">
+            {t("demo.clock.speed")}
+          </p>
           <p className="tabular-nums text-slate-100">
-            {clock ? `${clock.speed}×` : "—"}
+            {clock ? `${clock.speed_hours_per_second}×` : t("common.dash")}
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">Playing</p>
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">
+            {t("demo.clock.playing")}
+          </p>
           <p className="text-slate-100">
-            {clock ? (clock.playing ? "▶ running" : "❚❚ paused") : "—"}
+            {clock ? (
+              clock.playing ? (
+                <>
+                  <span aria-hidden="true">▶ </span>running
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true">❚❚ </span>paused
+                </>
+              )
+            ) : (
+              t("common.dash")
+            )}
           </p>
         </div>
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate-500">Scenario</p>
-          <p className="truncate text-slate-100" title={polled.data?.scenario ?? undefined}>
-            {polled.data?.scenario ?? "—"}
+          <p className="text-[11px] uppercase tracking-wide text-slate-500">
+            {t("demo.clock.scenario")}
+          </p>
+          <p className="truncate text-slate-100" title={polled.data?.scenario.name ?? undefined}>
+            {polled.data?.scenario.name ?? t("common.dash")}
           </p>
         </div>
       </div>
 
       {polled.error ? (
         <p className="text-xs text-rose-300" role="alert">
-          ▲ {polled.error} — values above may be stale.
+          <span aria-hidden="true">▲ </span>
+          {polled.error} — {t("demo.stale")}
         </p>
       ) : null}
 
@@ -129,9 +192,10 @@ export function ClockPanel() {
             onClick={() => void play.run(() => postSimClock({ action: "play" }))}
             className={`${BUTTON} ${BUTTON_IDLE} w-full`}
           >
-            {play.pending ? "Playing…" : "▶ Play"}
+            <span aria-hidden="true">▶ </span>
+            {t("demo.play")}
           </button>
-          <ActionNote action={play} okText="Clock running" />
+          <ActionNote action={play} okText={t("demo.ok")} />
         </div>
 
         <div className="space-y-1">
@@ -141,9 +205,10 @@ export function ClockPanel() {
             onClick={() => void pause.run(() => postSimClock({ action: "pause" }))}
             className={`${BUTTON} ${BUTTON_IDLE} w-full`}
           >
-            {pause.pending ? "Pausing…" : "❚❚ Pause"}
+            <span aria-hidden="true">❚❚ </span>
+            {t("demo.pause")}
           </button>
-          <ActionNote action={pause} okText="Clock paused" />
+          <ActionNote action={pause} okText={t("demo.ok")} />
         </div>
 
         <div className="space-y-1">
@@ -155,9 +220,10 @@ export function ClockPanel() {
             }
             className={`${BUTTON} ${BUTTON_IDLE} w-full`}
           >
-            {forward.pending ? "Jumping…" : "⏩ Fast-forward +14 days"}
+            <span aria-hidden="true">⏩ </span>
+            {t("demo.fastForward")}
           </button>
-          <ActionNote action={forward} okText="Jumped 14 days" />
+          <ActionNote action={forward} okText={t("demo.ok")} />
         </div>
 
         <div className="space-y-1">
@@ -167,9 +233,10 @@ export function ClockPanel() {
             onClick={() => void reset.run(() => postSimReset())}
             className={`${BUTTON} ${BUTTON_IDLE} w-full`}
           >
-            {reset.pending ? "Resetting…" : "⟲ Reset"}
+            <span aria-hidden="true">⟲ </span>
+            {t("demo.reset")}
           </button>
-          <ActionNote action={reset} okText="Simulator reset" />
+          <ActionNote action={reset} okText={t("demo.ok")} />
         </div>
       </div>
     </section>
@@ -177,19 +244,22 @@ export function ClockPanel() {
 }
 
 export function ScenarioPanel() {
-  const [name, setName] = useState<string>(SCENARIOS[0]);
+  const [name, setName] = useState<string>(SCENARIOS[0].name);
   const start = useAction();
   const shortcut = useAction();
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-        {tt("label.simulated")} scenarios
-      </h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          {t("demo.scenarios")}
+        </h2>
+        <ProvenanceTag kind="simulated" />
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="scenario" className="text-sm text-slate-300">
-          Scenario
+          {t("demo.scenario.select")}
         </label>
         <select
           id="scenario"
@@ -198,8 +268,8 @@ export function ScenarioPanel() {
           className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-slate-100"
         >
           {SCENARIOS.map((option) => (
-            <option key={option} value={option}>
-              {option}
+            <option key={option.name} value={option.name}>
+              {option.name}
             </option>
           ))}
         </select>
@@ -210,23 +280,85 @@ export function ScenarioPanel() {
           onClick={() => void start.run(() => postSimScenario({ name, restart_clock: true }))}
           className={`${BUTTON} ${BUTTON_IDLE}`}
         >
-          {start.pending ? "Starting…" : "Start selected scenario"}
+          {t("demo.scenario.start")}
         </button>
 
         <button
           type="button"
           disabled={shortcut.pending}
           onClick={() =>
-            void shortcut.run(() => postSimScenario({ name: STORM_SCENARIO, restart_clock: false }))
+            void shortcut.run(() =>
+              postSimScenario({ name: STORM_SCENARIO, restart_clock: false }),
+            )
           }
           className={`${BUTTON} ${BUTTON_PRIMARY}`}
         >
-          {shortcut.pending ? "Starting storm…" : "⛈ Start storm"}
+          <span aria-hidden="true">⛈ </span>
+          {t("demo.storm.start")}
         </button>
       </div>
 
-      <ActionNote action={start} okText={`Started ${name}`} />
-      <ActionNote action={shortcut} okText={`Started ${STORM_SCENARIO}`} />
+      <ActionNote action={start} okText={`${t("demo.ok")}: ${name}`} />
+      <ActionNote action={shortcut} okText={`${t("demo.ok")}: ${STORM_SCENARIO}`} />
+    </section>
+  );
+}
+
+/**
+ * Inject a fault (FR-UI-06).
+ *
+ * There is no free-form fault endpoint on the simulator, so this starts the
+ * scenario that carries the chosen fault and names the fault kinds it injects.
+ * The label says so, rather than implying an arbitrary fault can be injected.
+ */
+export function FaultPanel() {
+  const [name, setName] = useState<string>(FAULT_SCENARIOS[0].name);
+  const inject = useAction();
+  const selected = FAULT_SCENARIOS.find((scenario) => scenario.name === name);
+
+  return (
+    <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <div className="flex items-center gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+          {t("demo.fault.title")}
+        </h2>
+        <ProvenanceTag kind="simulated" />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <label htmlFor="fault" className="text-sm text-slate-300">
+          {t("demo.fault.select")}
+        </label>
+        <select
+          id="fault"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-slate-100"
+        >
+          {FAULT_SCENARIOS.map((option) => (
+            <option key={option.name} value={option.name}>
+              {option.name} — {option.faults.join(", ")}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          disabled={inject.pending}
+          onClick={() => void inject.run(() => postSimScenario({ name, restart_clock: false }))}
+          className={`${BUTTON} ${BUTTON_PRIMARY}`}
+        >
+          <span aria-hidden="true">⚡ </span>
+          {t("demo.fault.inject")}
+        </button>
+      </div>
+
+      <p className="text-xs text-slate-500">
+        {t("demo.fault.hint")}
+        {selected ? ` Injects: ${selected.faults.join(", ")}.` : ""}
+      </p>
+
+      <ActionNote action={inject} okText={`${t("demo.ok")}: ${name}`} />
     </section>
   );
 }
@@ -235,26 +367,29 @@ export function LinkPanel() {
   const [node, setNode] = useState<string>(NODES[0]);
   const drop = useAction();
   const restore = useAction();
-  const polled = usePolled(getSimState, 2_000);
+  const polled = usePolled(getSimState, POLL_MS);
 
-  const current: LinkState | undefined = polled.data?.links?.[node];
+  const current: LinkState | undefined = polled.data?.links?.[node]?.state;
 
   const setLink = (state: LinkState) => () => postSimLink({ node_id: node, state });
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          {tt("label.simulated")} links
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+            {t("demo.links")}
+          </h2>
+          <ProvenanceTag kind="simulated" />
+        </div>
         <p className="text-xs text-slate-500">
-          {node} · {current ?? "unknown"}
+          {node} · {t("demo.link.state")} {current ?? t("status.unknown")}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="node" className="text-sm text-slate-300">
-          Node
+          {t("demo.link.node")}
         </label>
         <select
           id="node"
@@ -275,7 +410,7 @@ export function LinkPanel() {
           onClick={() => void drop.run(setLink("DOWN"))}
           className={`${BUTTON} ${BUTTON_IDLE}`}
         >
-          {drop.pending ? "Dropping…" : `Drop link to ${node}`}
+          {t("demo.link.drop")}
         </button>
 
         <button
@@ -284,12 +419,12 @@ export function LinkPanel() {
           onClick={() => void restore.run(setLink("UP"))}
           className={`${BUTTON} ${BUTTON_IDLE}`}
         >
-          {restore.pending ? "Restoring…" : `Restore link to ${node}`}
+          {t("demo.link.restore")}
         </button>
       </div>
 
-      <ActionNote action={drop} okText={`${node} set DOWN`} />
-      <ActionNote action={restore} okText={`${node} set UP`} />
+      <ActionNote action={drop} okText={`${node} DOWN`} />
+      <ActionNote action={restore} okText={`${node} UP`} />
     </section>
   );
 }
