@@ -7,6 +7,7 @@ and the three WebSocket channels. OpenAPI is served at ``/docs``.
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -52,9 +53,14 @@ def create_app() -> FastAPI:
         version="0.3.0",
         lifespan=lifespan,
     )
+    extra_origins = [
+        o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+    ]
+    allow_origins = list(dict.fromkeys([*cfg.api.cors_origins, *extra_origins]))
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=cfg.api.cors_origins,
+        allow_origins=allow_origins,
+        allow_origin_regex=r"^https://.*\.vercel\.app$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
