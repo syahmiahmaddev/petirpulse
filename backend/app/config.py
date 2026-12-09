@@ -111,6 +111,23 @@ class LedgerConfig(BaseModel):
     undetected_failure_assumption: str = "fault discovered at projected failure date"
 
 
+class MaintenanceConfig(BaseModel):
+    """Technician inspection records and their comparison with earlier ones."""
+
+    # |z| at or above this, against earlier records, marks a value anomalous.
+    z_threshold: float = 3.0
+    # With too few earlier records for a z-score, a change of this many percent
+    # against the previous record marks the value anomalous.
+    pct_change_threshold: float = 30.0
+    # Earlier records needed before the z-score is used.
+    min_history_for_z: int = 3
+    # Records included in the trial evidence packet.
+    packet_records: int = 5
+    # Raise an INSPECTION issue when a record is anomalous and the asset has no
+    # open issue, so SIDANG MESIN can try it.
+    raise_issue_on_anomaly: bool = True
+
+
 class StormModeConfig(BaseModel):
     forecast_lead_minutes: int = 30
 
@@ -159,6 +176,7 @@ class AppConfig(BaseModel):
     trial: TrialConfig = Field(default_factory=TrialConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     ledger: LedgerConfig = Field(default_factory=LedgerConfig)
+    maintenance: MaintenanceConfig = Field(default_factory=MaintenanceConfig)
     storm_mode: StormModeConfig = Field(default_factory=StormModeConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     api: APIConfig = Field(default_factory=APIConfig)

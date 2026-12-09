@@ -30,7 +30,10 @@ def test_config_loads_defaults() -> None:
     assert cfg.simulation.seed == 42
     assert "CH-1" in cfg.assets
     assert cfg.trial.min_confidence == 0.60
-    assert cfg.ledger.grid_emission_factor_kg_per_kwh is None
+    # The emission factor is set from a cited source, never invented (TR-SUS-03).
+    assert cfg.ledger.grid_emission_factor_kg_per_kwh is not None
+    assert cfg.ledger.emission_factor_source
+    assert cfg.ledger.emission_factor_year is not None
 
 
 def test_health_endpoints() -> None:

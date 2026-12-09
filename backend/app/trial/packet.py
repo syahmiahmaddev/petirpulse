@@ -19,6 +19,7 @@ from backend.app.config import AppConfig
 from backend.app.learning import reference_cases_for_packet
 from backend.app.models import Issue
 from backend.app.repositories.evidence import EvidenceRepository
+from backend.app.services.maintenance import history as maintenance_history
 
 
 class EvidenceItem(BaseModel):
@@ -244,6 +245,40 @@ def build_packet(
                 }
                 for trial in earlier_trials[:5]
             ],
+        },
+    )
+    inspections = maintenance_history(session, issue.asset_id, cfg.maintenance.packet_records)
+    add(
+        "inspections",
+        "Latest technician inspections on site, newest last, each compared with the "
+        "asset's earlier inspections when it was saved (status, flagged fields, z or % change).",
+        {
+            "records": [
+                {
+                    "recorded_at": _iso(row.recorded_at),
+                    "technician": row.technician,
+                    "condition": row.condition,
+                    "action_taken": row.action_taken,
+                    "vibration_mm_s": row.vibration_mm_s,
+                    "temp_c": row.temp_c,
+                    "current_a": row.current_a,
+                    "notes": row.notes[:280],
+                    "comparison_status": (row.comparison_json or {}).get("status"),
+                    "flagged_fields": (row.comparison_json or {}).get("flagged_fields", []),
+                    "condition_worsened": (row.comparison_json or {}).get("condition_worsened"),
+                    "findings": {
+                        name: {
+                            key: finding.get(key)
+                            for key in ("method", "mean", "z", "previous", "pct_change")
+                        }
+                        for name, finding in (
+                            (row.comparison_json or {}).get("findings") or {}
+                        ).items()
+                    },
+                }
+                for row in inspections
+            ],
+            "count": len(inspections),
         },
     )
     add(

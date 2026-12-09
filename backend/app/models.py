@@ -234,6 +234,34 @@ class LedgerEntry(Base):
     )
 
 
+class MaintenanceRecord(Base):
+    """One technician inspection: what was measured on site and what was done.
+
+    ``comparison_json`` is the result of comparing this record with the asset's
+    earlier records at the time it was saved, so history shows what was flagged
+    then, not what would be flagged today.
+    """
+
+    __tablename__ = "maintenance_records"
+    __table_args__ = (Index("ix_maintenance_records_asset_id", "asset_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id"), nullable=False)
+    work_order_id: Mapped[int | None] = mapped_column(ForeignKey("work_orders.id"), nullable=True)
+    technician: Mapped[str] = mapped_column(String(64), nullable=False)
+    vibration_mm_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    current_a: Mapped[float | None] = mapped_column(Float, nullable=True)
+    condition: Mapped[str] = mapped_column(String(16), nullable=False)
+    action_taken: Mapped[str] = mapped_column(String(32), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    comparison_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    issue_id: Mapped[int | None] = mapped_column(ForeignKey("issues.id"), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
 class LinkStatusModel(Base):
     __tablename__ = "link_status"
     __table_args__ = (Index("ix_link_status_ts", "ts"),)

@@ -127,10 +127,11 @@ def test_packet_sections_and_sequential_ids(session: Session, issue: Issue) -> N
         "sensor_health",
         "context",
         "history",
+        "inspections",
         "references",
     ]
-    assert [item.id for item in packet.items] == [f"E{i}" for i in range(1, 10)]
-    assert packet.item_ids() == {f"E{i}" for i in range(1, 10)}
+    assert [item.id for item in packet.items] == [f"E{i}" for i in range(1, 11)]
+    assert packet.item_ids() == {f"E{i}" for i in range(1, 11)}
 
 
 def test_packet_copies_time_left_and_window(session: Session, issue: Issue) -> None:

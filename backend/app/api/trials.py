@@ -24,9 +24,10 @@ from backend.app.config import AppConfig, load_config
 from backend.app.db import get_session
 from backend.app.errors import ApiError
 from backend.app.events import HUB
-from backend.app.models import Issue, Trial
+from backend.app.models import Issue, Trial, WorkOrder
 from backend.app.rate_limit import RateLimited
 from backend.app.services import issues as issue_service
+from backend.app.services.work_orders import WorkOrderService
 from backend.app.trial.llm import build_provider
 from backend.app.trial.llm.base import LLMProviderError
 from backend.app.trial.orchestrator import TrialRateLimitError, TrialResult, run_trial
@@ -210,6 +211,14 @@ async def start_trial(
     await _announce_verdict(issue, result)
     latest = session.get(Trial, result.trial_id)
     HUB.publish("issues", "issue_updated", issue_service.summary(issue, trial=latest))
+    if result.work_order_id is not None:
+        # The trial raised a work order: push it to technician phones now
+        # (FR-NET-07), the same frame a manual work order sends.
+        order = session.get(WorkOrder, result.work_order_id)
+        if order is not None:
+            HUB.publish(
+                "issues", "work_order_created", WorkOrderService(session, cfg).to_dict(order)
+            )
     return TrialStartResponse(
         trial_id=result.trial_id,
         issue_id=issue_id,
