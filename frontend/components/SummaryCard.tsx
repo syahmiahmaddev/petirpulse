@@ -22,11 +22,11 @@ import { t } from "@/lib/i18n";
 export type SummaryTone = "info" | "ok" | "warning" | "critical" | "neutral";
 
 const TONE_STYLE: Record<SummaryTone, { circle: string; icon: string }> = {
-  info: { circle: "bg-blue-50", icon: "text-blue-600" },
-  ok: { circle: "bg-emerald-50", icon: "text-emerald-600" },
-  warning: { circle: "bg-amber-50", icon: "text-amber-600" },
-  critical: { circle: "bg-rose-50", icon: "text-rose-600" },
-  neutral: { circle: "bg-slate-100", icon: "text-slate-500" },
+  info: { circle: "bg-volt/12 ring-1 ring-volt/25", icon: "text-volt" },
+  ok: { circle: "bg-emerald-400/10 ring-1 ring-emerald-400/25", icon: "text-emerald-300" },
+  warning: { circle: "bg-amber-400/10 ring-1 ring-amber-400/30", icon: "text-amber-300" },
+  critical: { circle: "bg-rose-500/10 ring-1 ring-rose-400/30", icon: "text-rose-300" },
+  neutral: { circle: "bg-white/5 ring-1 ring-white/10", icon: "text-slate-400" },
 };
 
 export interface SummaryCardProps {
@@ -50,26 +50,25 @@ export default function SummaryCard({
   const pending = value === null;
 
   return (
-    <Card className="flex items-start gap-4 p-5">
-      <span
-        aria-hidden="true"
-        className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full", style.circle)}
-      >
-        <Icon className={cn("h-5 w-5", style.icon)} strokeWidth={1.75} />
-      </span>
-
-      <div className="min-w-0">
+    <Card className="flex flex-col gap-5 p-5">
+      <div className="flex items-start justify-between gap-3">
         {/* Reserve two lines so the number sits on the same baseline in every
             card, however long the label is. */}
-        <p className="min-h-[2.5rem] text-xs font-medium uppercase leading-tight tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        {pending ? (
-          <p className="mt-1 text-sm text-muted-foreground">{pendingLabel ?? t("common.loading")}</p>
-        ) : (
-          <p className="mt-1 text-3xl font-semibold tabular-nums text-foreground">{value}</p>
-        )}
+        <p className="min-h-[2.5rem] text-sm leading-snug text-muted-foreground">{label}</p>
+        <span
+          aria-hidden="true"
+          className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", style.circle)}
+        >
+          <Icon className={cn("h-[18px] w-[18px]", style.icon)} strokeWidth={1.75} />
+        </span>
       </div>
+      {pending ? (
+        <p className="text-sm text-muted-foreground">{pendingLabel ?? t("common.loading")}</p>
+      ) : (
+        <p className="text-[40px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white">
+          {value}
+        </p>
+      )}
     </Card>
   );
 }

@@ -46,8 +46,8 @@ export default function DoseMeter({ assetId, dose, unit, max, theme = "dark" }: 
         <span
           className={
             light
-              ? "text-2xl font-semibold tabular-nums text-foreground"
-              : "text-2xl font-semibold tabular-nums text-amber-300"
+              ? "text-3xl font-semibold tracking-tight tabular-nums text-white"
+              : "text-3xl font-semibold tracking-tight tabular-nums text-white"
           }
         >
           {display}
@@ -62,14 +62,18 @@ export default function DoseMeter({ assetId, dose, unit, max, theme = "dark" }: 
       <div
         className={
           light
-            ? "mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
-            : "mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800"
+            ? "mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]"
+            : "mt-3 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]"
         }
         role="img"
         aria-label={`${assetId} accumulated dose ${display}${unit ? ` ${unit}` : ""}, ${pct.toFixed(0)} percent of scale`}
       >
         <div
-          className={light ? "h-full rounded-full bg-foreground" : "h-full rounded-full bg-amber-400"}
+          className={
+            light
+              ? "h-full rounded-full bg-gradient-to-r from-volt to-trace transition-[width] duration-700 ease-out"
+              : "h-full rounded-full bg-gradient-to-r from-volt to-trace transition-[width] duration-700 ease-out"
+          }
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -94,7 +98,7 @@ export default function DoseMeter({ assetId, dose, unit, max, theme = "dark" }: 
 
   return (
     <section
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"
+      className="panel p-4"
       aria-label={`Dose for ${assetId}`}
     >
       <div className="flex items-baseline justify-between gap-3">

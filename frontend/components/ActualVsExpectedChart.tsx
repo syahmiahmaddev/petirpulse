@@ -77,16 +77,18 @@ const PALETTE: Record<
     tooltipBg: "#0f172a",
     tooltipBorder: "#334155",
   },
+  // The card theme on the night-storm surface: actual is the data accent,
+  // expected a quiet grey, and the band a faint indigo wash.
   light: {
-    grid: "#e2e8f0",
-    axis: "#64748b",
-    actual: "#0f172a",
-    expected: "#94a3b8",
-    band: "#94a3b8",
-    bandOpaque: "#ffffff",
-    startup: "#0ea5e9",
-    tooltipBg: "#ffffff",
-    tooltipBorder: "#e2e8f0",
+    grid: "#18213a",
+    axis: "#6b7490",
+    actual: "#38bdf8",
+    expected: "#8a93ad",
+    band: "#7c8cff",
+    bandOpaque: "#0b111e",
+    startup: "#7c8cff",
+    tooltipBg: "#0b111e",
+    tooltipBorder: "#26315a",
   },
 };
 
@@ -170,7 +172,7 @@ export default function ActualVsExpectedChart({
       );
     }
     return (
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <section className="panel p-5">
         <h2 className="text-sm font-semibold text-slate-200">{t("asset.chart.title")}</h2>
         <p className="mt-3 text-sm text-slate-400">{t("asset.chart.empty")}</p>
       </section>
@@ -284,7 +286,7 @@ export default function ActualVsExpectedChart({
       <div className="mt-3 space-y-1 text-xs">
         {!hasExpected ? (
           <p className={light ? "text-muted-foreground" : "text-slate-400"}>
-            <span aria-hidden="true" className={light ? "mr-1 text-amber-600" : "mr-1 text-amber-300"}>
+            <span aria-hidden="true" className={light ? "mr-1 text-amber-300" : "mr-1 text-amber-300"}>
               !
             </span>
             {t("asset.chart.noExpected")}
@@ -292,7 +294,7 @@ export default function ActualVsExpectedChart({
         ) : null}
         {!hasBand ? (
           <p className={light ? "text-muted-foreground" : "text-slate-400"}>
-            <span aria-hidden="true" className={light ? "mr-1 text-amber-600" : "mr-1 text-amber-300"}>
+            <span aria-hidden="true" className={light ? "mr-1 text-amber-300" : "mr-1 text-amber-300"}>
               !
             </span>
             {t("asset.chart.noBand")}
@@ -333,7 +335,7 @@ export default function ActualVsExpectedChart({
   }
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+    <section className="panel p-5">
       <h2 className="text-sm font-semibold text-slate-200">{t("asset.chart.title")}</h2>
       {chart}
     </section>

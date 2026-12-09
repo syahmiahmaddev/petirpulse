@@ -36,6 +36,10 @@ import type {
   WorkOrderState,
 } from "./types";
 
+import { apiUrl, isTunnel } from "./endpoints";
+
+/** The configured API URL, for display. Requests use `apiUrl()`, which also
+ * works when the page is opened from another device (see endpoints.ts). */
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 /** An HTTP failure carrying the backend error object when it supplied one. */
@@ -59,10 +63,15 @@ interface RequestOptions {
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, signal } = options;
-  const response = await fetch(`${API_URL}${path}`, {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // Dev tunnels put a "you are about to visit" page in front of browser
+  // requests; this header skips it for API calls.
+  if (isTunnel()) headers["X-Tunnel-Skip-AntiPhishing-Page"] = "true";
+  const response = await fetch(`${apiUrl()}${path}`, {
     method,
     signal,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

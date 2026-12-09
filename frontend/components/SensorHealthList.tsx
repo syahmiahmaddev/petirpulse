@@ -147,7 +147,7 @@ export default function SensorHealthList({
 
                   <dl className="mt-2 space-y-1.5 text-xs">
                     <div>
-                      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                      <dt className="text-xs text-slate-500">
                         {t("asset.sensors.reasons")}
                       </dt>
                       <dd className="mt-0.5 text-muted-foreground">
@@ -166,7 +166,7 @@ export default function SensorHealthList({
                     </div>
                     {row.range ? (
                       <div>
-                        <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                        <dt className="text-xs text-slate-500">
                           {t("asset.sensors.range", {
                             min: fmtNumber(row.range.min),
                             max: fmtNumber(row.range.max),
@@ -188,7 +188,7 @@ export default function SensorHealthList({
   }
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+    <section className="panel p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-200">{heading}</h2>
         <ProvenanceTag kind="simulated" />
@@ -211,7 +211,7 @@ export default function SensorHealthList({
 
               <dl className="mt-2 space-y-1.5 text-xs">
                 <div>
-                  <dt className="text-[11px] uppercase tracking-wide text-slate-500">
+                  <dt className="text-xs text-slate-500">
                     {t("asset.sensors.reasons")}
                   </dt>
                   <dd className="mt-0.5 text-slate-300">
@@ -228,7 +228,7 @@ export default function SensorHealthList({
                 </div>
                 {row.range ? (
                   <div>
-                    <dt className="text-[11px] uppercase tracking-wide text-slate-500">
+                    <dt className="text-xs text-slate-500">
                       {t("asset.sensors.range", {
                         min: fmtNumber(row.range.min),
                         max: fmtNumber(row.range.max),

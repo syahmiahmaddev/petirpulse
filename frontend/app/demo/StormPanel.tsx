@@ -51,11 +51,9 @@ export function StormPanel() {
   const minutesUntil = forecast?.minutes_until ?? Number.NaN;
 
   return (
-    <section className="space-y-4">
+    <section id="storm" className="scroll-mt-6 space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-          Storm
-        </h2>
+        <h2 className="text-xl font-semibold tracking-tight text-white">Storm mode</h2>
         {recommendations.data?.forecast_unavailable ? (
           <p className="text-xs text-amber-300" role="status">
             ! Forecast unavailable — the simulator did not answer.
@@ -71,9 +69,9 @@ export function StormPanel() {
         </p>
       ) : null}
 
-      <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <div className="space-y-3 panel p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-200">{t("triage.title")}</h3>
+          <h3 className="text-[15px] font-medium tracking-tight text-white">{t("triage.title")}</h3>
           {triage.data?.window ? (
             <p className="text-xs tabular-nums text-slate-500">
               {t("storm.window", {
@@ -94,14 +92,18 @@ export function StormPanel() {
           <p className="text-sm text-slate-400">{t("triage.empty")}</p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {assets.map((entry) => (
-              <DoseMeter
-                key={entry.asset_id}
-                assetId={entry.asset_id}
-                dose={entry.dose}
-                unit="dose units"
-                max={Math.max(...assets.map((other) => other.dose)) || undefined}
-              />
+            {assets.map((entry, index) => (
+              // The triage list is already ordered by the API, so the position
+              // is the inspection order; it is written out, not implied.
+              <div key={entry.asset_id} className="space-y-1.5">
+                <p className="text-xs text-slate-500">Inspect #{index + 1}</p>
+                <DoseMeter
+                  assetId={entry.asset_id}
+                  dose={entry.dose}
+                  unit="dose units"
+                  max={Math.max(...assets.map((other) => other.dose)) || undefined}
+                />
+              </div>
             ))}
           </div>
         )}

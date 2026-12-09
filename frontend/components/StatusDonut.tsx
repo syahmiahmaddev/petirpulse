@@ -29,14 +29,14 @@ export interface DonutSegment {
 }
 
 const TONE_HEX: Record<DonutTone, string> = {
-  ok: "#10b981",
-  warning: "#f59e0b",
-  critical: "#ef4444",
-  neutral: "#94a3b8",
+  ok: "#34d399",
+  warning: "#fbbf24",
+  critical: "#fb7185",
+  neutral: "#475569",
 };
 
 const SIZE = 120;
-const STROKE = 16;
+const STROKE = 12;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -75,13 +75,21 @@ export default function StatusDonut({ segments, totalLabel }: StatusDonutProps) 
       </CardHeader>
 
       <CardContent className="flex flex-wrap items-center gap-6">
-        <div className="relative h-[120px] w-[120px] shrink-0">
+        <div className="relative h-[140px] w-[140px] shrink-0">
           <svg
             viewBox={`0 0 ${SIZE} ${SIZE}`}
             className="h-full w-full"
             role="img"
             aria-label={`${t("donut.title")}: ${spoken}`}
           >
+            <circle
+              cx={SIZE / 2}
+              cy={SIZE / 2}
+              r={RADIUS}
+              fill="none"
+              stroke="rgb(255 255 255 / 0.05)"
+              strokeWidth={STROKE}
+            />
             <g transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
               {arcs.map((arc) => (
                 <circle
@@ -99,8 +107,8 @@ export default function StatusDonut({ segments, totalLabel }: StatusDonutProps) 
             </g>
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-2xl font-semibold tabular-nums text-foreground">{total}</span>
-            <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            <span className="text-3xl font-semibold tracking-tight tabular-nums text-white">{total}</span>
+            <span className="text-xs text-muted-foreground">
               {totalLabel}
             </span>
           </div>

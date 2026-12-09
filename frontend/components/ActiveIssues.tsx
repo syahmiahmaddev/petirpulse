@@ -97,7 +97,7 @@ export default function ActiveIssues({ issues, maxRows = 5 }: ActiveIssuesProps)
                   aria-label={`${t("ranked.component.failureRisk")} ${pct(issue.failure_risk)}`}
                 >
                   <div
-                    className="h-full rounded-full bg-foreground"
+                    className="h-full rounded-full bg-gradient-to-r from-volt to-trace"
                     style={{ width: `${clamp01(issue.failure_risk) * 100}%` }}
                   />
                 </div>

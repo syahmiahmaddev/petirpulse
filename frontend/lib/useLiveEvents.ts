@@ -35,6 +35,9 @@ import type {
   WorkOrder,
 } from "./types";
 
+import { wsUrl } from "./endpoints";
+
+/** The configured WebSocket URL, for display; sockets use `wsUrl()`. */
 export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
 
 /** Reconnect delays, in ms. The last value is the cap: never wait longer than 10 s. */
@@ -273,7 +276,7 @@ export function useLiveEvents(channels: Channel[] = [...ALL_CHANNELS]): LiveEven
       if (closed.current) return;
       setStatus(channel, "connecting");
 
-      const socket = new WebSocket(`${WS_URL}/ws/${channel}`);
+      const socket = new WebSocket(`${wsUrl()}/ws/${channel}`);
       sockets.current[channel] = socket;
 
       socket.onopen = () => {
