@@ -34,6 +34,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Boxes, ClipboardList, Cpu, Search, TriangleAlert } from "lucide-react";
 
+import ActiveIssues from "@/components/ActiveIssues";
 import RecentWorkOrders, { type RecentWorkOrderRow } from "@/components/RecentWorkOrders";
 import Sidebar from "@/components/Sidebar";
 import StatusBadge, { SpdStatusBadge, type Theme } from "@/components/StatusBadge";
@@ -372,10 +373,17 @@ export default function HomePage() {
           />
         </section>
 
-        {/* Donut, with recent work orders beside it when any exist. */}
+        {/* Donut, with active issues beside it. The grid only splits when there
+            is something to sit on the right; otherwise the donut keeps full width. */}
         {assets !== null && assets.assets.length > 0 ? (
-          <div className={`mt-6 grid gap-4 ${workOrders.length > 0 ? "lg:grid-cols-2" : ""}`}>
+          <div className={`mt-6 grid gap-4 ${openIssues.length > 0 ? "lg:grid-cols-2" : ""}`}>
             <StatusDonut segments={donutSegments} totalLabel={t("donut.total")} />
+            <ActiveIssues issues={openIssues} />
+          </div>
+        ) : null}
+
+        {workOrders.length > 0 ? (
+          <div className="mt-4">
             <RecentWorkOrders orders={workOrders} />
           </div>
         ) : null}
