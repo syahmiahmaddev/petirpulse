@@ -21,8 +21,8 @@ _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 _SCHEMA_UNSUPPORTED_STATUS = frozenset({400, 404, 422})
 _MAX_BACKOFF_S = 30.0
 # Groq and OpenAI say how long to wait in the 429 body ("try again in 16.28s",
-# "in 1m2.5s"); the Retry-After header is often missing.
-_WAIT_HINT = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s", re.IGNORECASE)
+# "in 1m2.5s"), Gemini "Please retry in 23.4s"; Retry-After is often missing.
+_WAIT_HINT = re.compile(r"(?:try again|retry) in (?:(\d+)m)?([\d.]+)s", re.IGNORECASE)
 # Added to the provider's own wait hint, so the retry lands after the window.
 _WAIT_MARGIN_S = 1.0
 

@@ -181,6 +181,8 @@ class EnvSettings(BaseSettings):
     llm_base_url: str = ""
     llm_model: str = ""
     llm_provider: str = "openai_compatible"
+    # Pacing limit for the chosen provider plan; empty or 0 = no pacing.
+    llm_tokens_per_minute: str | None = None
     demo_mode: bool = True
     core_api_url: str = "http://localhost:8000"
     edge_url: str = "http://localhost:8001"
