@@ -163,3 +163,22 @@ async def test_a_failed_call_gives_its_tokens_back(monkeypatch: pytest.MonkeyPat
     with pytest.raises(module.LLMProviderError):
         await provider.complete_json("s", "u", {}, 1.0)
     assert provider.pacer is not None and provider.pacer._used(module.time.monotonic()) == 0
+
+
+def test_gemini_retry_hint_is_read_too() -> None:
+    from backend.app.trial.llm.openai_compatible import _wait_hint_s
+
+    assert _wait_hint_s("Quota exceeded. Please retry in 23.4s.") == pytest.approx(23.4)
+
+
+def test_pacing_limit_can_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.config import load_config
+    from backend.app.trial.llm import _tokens_per_minute
+
+    cfg = load_config()
+    monkeypatch.setenv("LLM_TOKENS_PER_MINUTE", "250000")
+    assert _tokens_per_minute(cfg) == 250000
+    monkeypatch.setenv("LLM_TOKENS_PER_MINUTE", "0")
+    assert _tokens_per_minute(cfg) is None
+    monkeypatch.delenv("LLM_TOKENS_PER_MINUTE")
+    assert _tokens_per_minute(cfg) == cfg.llm.tokens_per_minute

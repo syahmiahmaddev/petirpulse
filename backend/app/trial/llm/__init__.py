@@ -19,6 +19,26 @@ __all__ = [
 ]
 
 
+def _tokens_per_minute(cfg: AppConfig) -> int | None:
+    """Pacing limit: LLM_TOKENS_PER_MINUTE in the environment wins over config.
+
+    The limit belongs to the provider plan, which is chosen in .env, so it can be
+    set there too. Empty or 0 turns pacing off.
+    """
+    raw = os.environ.get("LLM_TOKENS_PER_MINUTE")
+    if raw is None:
+        raw = cfg.env.llm_tokens_per_minute  # the same name, read from .env
+    if raw is None:
+        return cfg.llm.tokens_per_minute
+    raw = raw.strip()
+    if raw in ("", "0"):
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return cfg.llm.tokens_per_minute
+
+
 def build_provider(cfg: AppConfig) -> LLMProvider:
     """Build the configured provider without ever logging its credentials."""
     provider = os.getenv("LLM_PROVIDER") or cfg.llm.provider
@@ -33,6 +53,6 @@ def build_provider(cfg: AppConfig) -> LLMProvider:
         temperature=cfg.trial.temperature,
         max_retries=int(getattr(cfg.trial, "retries_per_call", 1)),
         reasoning_effort=cfg.llm.reasoning_effort,
-        tokens_per_minute=cfg.llm.tokens_per_minute,
+        tokens_per_minute=_tokens_per_minute(cfg),
         output_token_reserve=cfg.llm.output_token_reserve,
     )
