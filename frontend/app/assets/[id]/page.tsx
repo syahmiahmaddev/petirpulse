@@ -74,6 +74,9 @@ const LIGHT: Theme = "light";
 const TIMELINE_LIMIT = 240;
 /** Rows in the surge table. The API caps this at 500. */
 const SURGE_LIMIT = 50;
+/** While another run of a trial is in progress: how often to look, and for how long. */
+const WAIT_POLL_MS = 4_000;
+const WAIT_FOR_RUNNING_MS = 5 * 60_000;
 
 function describeError(error: unknown): string {
   if (error instanceof ApiError) return error.message || `HTTP ${error.status} (${error.code})`;
@@ -133,6 +136,8 @@ export default function AssetPage() {
   /** Bumped after a trial so the issue, verdict and work orders reload. */
   const [reloadKey, setReloadKey] = useState(0);
   const [trials, setTrials] = useState<Record<number, Trial>>({});
+  // Issues whose trial was already running when we asked: when we started waiting.
+  const [waitingFor, setWaitingFor] = useState<Record<number, number>>({});
   const [trialLoading, setTrialLoading] = useState<Record<number, boolean>>({});
   const [trialErrors, setTrialErrors] = useState<Record<number, string>>({});
 
@@ -345,11 +350,57 @@ export default function AssetPage() {
       // The trial moves the issue on (status, verdict, work order): reload it.
       setReloadKey((key) => key + 1);
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "trial_in_progress") {
+        // Someone (or an earlier click) already started this trial: not an
+        // error. Keep showing "running" and pick the result up when it lands.
+        setWaitingFor((prev) => ({ ...prev, [issueId]: Date.now() }));
+        return;
+      }
       setTrialErrors((prev) => ({ ...prev, [issueId]: describeError(caught) }));
-    } finally {
       setTrialLoading((prev) => ({ ...prev, [issueId]: false }));
+      return;
     }
+    setTrialLoading((prev) => ({ ...prev, [issueId]: false }));
   }, []);
+
+  // A trial started elsewhere finishes: the live VerdictReady frame says so.
+  const lastVerdict = live.store.lastVerdict;
+  useEffect(() => {
+    if (!lastVerdict || !(lastVerdict.issue_id in waitingFor)) return;
+    const issueId = lastVerdict.issue_id;
+    setWaitingFor((prev) => {
+      const next = { ...prev };
+      delete next[issueId];
+      return next;
+    });
+    setTrialLoading((prev) => ({ ...prev, [issueId]: false }));
+    setReloadKey((key) => key + 1);
+  }, [lastVerdict, waitingFor]);
+
+  // Fallback when the live feed is down: reload now and then, and stop waiting
+  // once the page holds a trial newer than the click (or after a few minutes).
+  useEffect(() => {
+    const ids = Object.keys(waitingFor).map(Number);
+    if (ids.length === 0) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setWaitingFor((prev) => {
+        const next = { ...prev };
+        for (const id of ids) {
+          const since = prev[id];
+          const trial = trials[id];
+          const finished = trial && Date.parse(trial.started_at) >= since - 5_000;
+          if (finished || now - since > WAIT_FOR_RUNNING_MS) {
+            delete next[id];
+            setTrialLoading((loading) => ({ ...loading, [id]: false }));
+          }
+        }
+        return next;
+      });
+      setReloadKey((key) => key + 1);
+    }, WAIT_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [waitingFor, trials]);
 
   return (
     <AppShell
@@ -456,7 +507,7 @@ export default function AssetPage() {
 
                             <TrialResult
                               trial={trials[issue.id]}
-                              loading={trialLoading[issue.id] === true}
+                              loading={trialLoading[issue.id] === true || live.store.trialsRunning[issue.id] === true}
                               error={trialErrors[issue.id]}
                               onRun={() => void runTrialForIssue(issue.id)}
                               theme={LIGHT}

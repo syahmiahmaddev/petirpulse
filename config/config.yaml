@@ -78,8 +78,8 @@ llm:
   base_url_env: LLM_BASE_URL
   api_key_env: LLM_API_KEY
   model_env: LLM_MODEL
-  reasoning_effort: low                # gpt-oss on Groq: fewer output tokens
-  tokens_per_minute: 7500              # Groq free tier allows 8000 TPM; calls are paced under it (null = no pacing)
+  reasoning_effort: low                # Gemini 2.5+/gpt-oss: less thinking, faster answers
+  tokens_per_minute: null             # no pacing by default (Gemini); on Groq's free tier set LLM_TOKENS_PER_MINUTE=7500 in .env
   output_token_reserve: 800            # output tokens assumed per call when pacing
   # OPEN ITEM: provider and model (SRS open item 3)
 
