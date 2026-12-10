@@ -159,14 +159,21 @@ export default function AssetPage() {
         setNotFound(false);
         setError(null);
 
-        // This asset's open issues, ranked. The detail of each carries the work
-        // orders and the edge's training sigma (D-005), which exists nowhere else.
-        const mine = issuesResponse.issues.filter(
-          (issue) =>
-            issue.asset_id === assetId &&
-            issue.status !== "RESOLVED" &&
-            issue.status !== "REJECTED",
-        );
+        // Deduplicate by kind so an asset page never shows two AI trial cards
+        // for the same fault kind (keep the newest / highest-id open issue).
+        const byKind = new Map<string, IssueSummary>();
+        for (const issue of issuesResponse.issues) {
+          if (
+            issue.asset_id !== assetId ||
+            issue.status === "RESOLVED" ||
+            issue.status === "REJECTED"
+          ) {
+            continue;
+          }
+          const prev = byKind.get(issue.kind);
+          if (!prev || issue.id > prev.id) byKind.set(issue.kind, issue);
+        }
+        const mine = [...byKind.values()];
         setOwnIssues(mine);
 
         const details = await Promise.all(
@@ -241,7 +248,7 @@ export default function AssetPage() {
     return () => controller.abort();
   }, [load, reloadKey]);
 
-  // Fetched issues plus any live frame for this asset, ranked.
+  // Fetched issues plus any live frame for this asset, deduplicated by kind and ranked.
   const issues = useMemo(() => {
     const merged = new Map<number, IssueSummary>();
     for (const issue of ownIssues) merged.set(issue.id, issue);
@@ -253,7 +260,12 @@ export default function AssetPage() {
         merged.set(Number(id), issue);
       }
     }
-    return [...merged.values()].sort((a, b) => {
+    const latestByKind = new Map<string, IssueSummary>();
+    for (const issue of merged.values()) {
+      const prev = latestByKind.get(issue.kind);
+      if (!prev || issue.id > prev.id) latestByKind.set(issue.kind, issue);
+    }
+    return [...latestByKind.values()].sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       return b.failure_risk - a.failure_risk;
     });

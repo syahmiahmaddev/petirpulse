@@ -216,16 +216,20 @@ export default function HomePage() {
     return () => controller.abort();
   }, [load]);
 
-  /** Fetched rows, overridden by any live frame for the same issue id (FR-RK-07). */
+  /** Fetched rows, overridden by any live frame for the same issue id (FR-RK-07),
+   * deduplicated by (asset_id, kind) so only the newest open issue per fault shows. */
   const openIssues = useMemo(() => {
     const merged = new Map<number, IssueSummary>();
     for (const issue of issues?.issues ?? []) merged.set(issue.id, issue);
     for (const [id, issue] of Object.entries(live.store.issues)) merged.set(Number(id), issue);
-    return sortRanked(
-      [...merged.values()].filter(
-        (issue) => issue.status !== "RESOLVED" && issue.status !== "REJECTED",
-      ),
-    );
+    const latestByAssetKind = new Map<string, IssueSummary>();
+    for (const issue of merged.values()) {
+      if (issue.status === "RESOLVED" || issue.status === "REJECTED") continue;
+      const key = `${issue.asset_id}:${issue.kind}`;
+      const prev = latestByAssetKind.get(key);
+      if (!prev || issue.id > prev.id) latestByAssetKind.set(key, issue);
+    }
+    return sortRanked([...latestByAssetKind.values()]);
   }, [issues, live.store.issues]);
 
   const weights = issues?.weights ?? NO_WEIGHTS;
